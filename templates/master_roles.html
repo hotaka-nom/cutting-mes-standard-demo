@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title">
+    <div>
+      <h1>ロールマスタ</h1>
+      <p class="muted-text">ロール追加、名称変更、権限編集、カスタムロール削除を行います。</p>
+    </div>
+  </div>
+  {% if request.query_params.get("error") %}
+  <div class="notice error">
+    {% if request.query_params.get("error") == "protected_role" %}system_admin / worker などの保護ロールは削除できません。
+    {% elif request.query_params.get("error") == "self_role_delete" %}自分自身が使用中のロールは削除できません。
+    {% elif request.query_params.get("error") == "duplicate" %}同じロールキーが既に存在します。
+    {% else %}処理できませんでした。入力内容を確認してください。
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if request.query_params.get("deleted") %}
+  <div class="notice success">ロールを削除し、対象ユーザーを worker に戻しました。</div>
+  {% endif %}
+</section>
+
+<section class="section-band">
+  <h2 class="compact-title">ロール追加</h2>
+  <form class="inline-form role-add-form" method="post" action="/masters/roles">
+    <label>ロールキー<input name="role_key" required pattern="[A-Za-z0-9_]+" placeholder="例: leader"></label>
+    <label>ロール名<input name="role_name" required placeholder="例: 班長"></label>
+    <label>説明<input name="description"></label>
+    <button class="button">追加</button>
+  </form>
+</section>
+
+<section class="section-band">
+  <h2 class="compact-title">ロール一覧</h2>
+  <div class="role-card-list">
+    {% for role in roles %}
+    <article class="role-card">
+      <div class="role-card-header">
+        <div class="role-card-title">
+          <span class="role-key">{{ role.role_key }}</span>
+          <h3>{{ role.role_name }}</h3>
+          <p class="muted-text">{{ role.description or '説明なし' }}</p>
+        </div>
+        <div class="role-meta">
+          <span>利用者 {{ user_counts.get(role.role_key, 0) }}名</span>
+          <span>{{ '有効' if role.is_active else '無効' }}</span>
+          {% if role.is_system_role %}<span>保護ロール</span>{% endif %}
+        </div>
+      </div>
+
+      <div class="role-card-actions">
+        <details class="role-edit-panel">
+          <summary class="button secondary">編集</summary>
+          <form class="role-edit-form" method="post" action="/masters/roles/{{ role.id }}">
+            <div class="inline-form role-fields">
+              <label>ロールキー<input name="role_key" value="{{ role.role_key }}" {% if role.is_system_role %}readonly{% endif %} required></label>
+              <label>ロール名<input name="role_name" value="{{ role.role_name }}" required></label>
+              <label>説明<input name="description" value="{{ role.description or '' }}"></label>
+            </div>
+            <section class="permission-panel">
+              <h4>権限設定</h4>
+              <div class="permission-list">
+                {% set selected = permissions_by_role.get(role.role_key, []) %}
+                {% for key, label in permission_catalog %}
+                <label class="permission-item">
+                  <input type="checkbox" name="permissions" value="{{ key }}" {% if key in selected %}checked{% endif %}>
+                  <span>{{ label }}</span>
+                </label>
+                {% endfor %}
+              </div>
+            </section>
+            <button class="button">保存</button>
+          </form>
+        </details>
+        {% if not role.is_system_role and role.role_key not in protected_role_keys and role.is_active %}
+        <form class="role-delete-form" method="post" action="/masters/roles/{{ role.id }}/delete" onsubmit="return confirm('このロールを削除すると、対象ユーザー {{ user_counts.get(role.role_key, 0) }} 名は worker に変更されます。よろしいですか？');">
+          <button class="button danger">削除</button>
+        </form>
+        {% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

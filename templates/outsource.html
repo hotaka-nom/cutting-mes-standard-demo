@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title">
+    <div>
+      <h1>外注管理</h1>
+      <p class="muted-text">外注発送・戻り・納期を品名単位で管理します。</p>
+    </div>
+    <a class="button secondary" href="/masters/outsource">外注マスタ</a>
+  </div>
+  {% if error == "permission" %}
+  <div class="notice error">外注管理を操作する権限がありません。</div>
+  {% elif error == "process_mismatch" %}
+  <div class="notice error">選択した外注工程がこの品名に紐づいていません。</div>
+  {% elif error == "process_not_outsource" %}
+  <div class="notice error">選択した工程は外注工程ではありません。</div>
+  {% elif error == "return" %}
+  <div class="notice error">戻り登録できる外注データが見つかりません。</div>
+  {% endif %}
+</section>
+
+<section class="section-band">
+  <h2 class="compact-title">外注発送</h2>
+  <form class="inline-form" method="post" action="/outsource/ship">
+    <label>製品（客先 / 工番 / 品名）
+      <select name="product_id" id="outsource-product-id" required>
+        {% for product in products %}
+        <option value="{{ product.id }}">{{ product.customer or '-' }} / {{ product.product_no }} / {{ product.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>外注工程
+      <select name="process_id" id="outsource-process-id" required>
+        {% for process in processes %}
+        <option value="{{ process.id }}" data-product-id="{{ process.product_id }}">{{ process.process_no }} {{ process.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>外注先
+      <select name="vendor_id" required>
+        {% for vendor in vendors %}
+        <option value="{{ vendor.id }}">{{ vendor.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>外注内容
+      <select name="outsource_process_id">
+        <option value="">未設定</option>
+        {% for item in outsource_processes %}
+        <option value="{{ item.id }}">{{ item.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>発送日<input type="date" name="shipped_date" required></label>
+    <label>回収予定日<input type="date" name="due_date" required></label>
+    <label>備考<input name="note"></label>
+    <button class="button">発送登録</button>
+  </form>
+</section>
+
+<section class="section-band">
+  <h2 class="compact-title">検索</h2>
+  <form class="report-filter" method="get" action="/outsource">
+    <label>客先<input name="customer" value="{{ search.customer }}" placeholder="客先の一部"></label>
+    <label>工番<input name="product_no" value="{{ search.product_no }}" placeholder="工番の一部"></label>
+    <label>品名<input name="product_name" value="{{ search.product_name }}" placeholder="品名の一部"></label>
+    <label>外注先<input name="vendor" value="{{ search.vendor }}" placeholder="外注先の一部"></label>
+    <label>外注工程<input name="process_name" value="{{ search.process_name }}" placeholder="工程名の一部"></label>
+    <label>ステータス
+      <select name="status">
+        <option value="" {% if not search.status %}selected{% endif %}>全件</option>
+        <option value="shipped" {% if search.status == "shipped" %}selected{% endif %}>外注中</option>
+        <option value="returned" {% if search.status == "returned" %}selected{% endif %}>戻り済み</option>
+      </select>
+    </label>
+    <label>予定日開始<input type="date" name="start_date" value="{{ search.start_date }}"></label>
+    <label>予定日終了<input type="date" name="end_date" value="{{ search.end_date }}"></label>
+    <button class="button" type="submit">検索</button>
+    <a class="button secondary" href="/outsource">クリア</a>
+  </form>
+</section>
+
+<section class="section-band">
+  <h2 class="compact-title">外注中・履歴</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>客先</th>
+          <th>工番</th>
+          <th>品名</th>
+          <th>工程</th>
+          <th>外注先</th>
+          <th>外注内容</th>
+          <th>発送日</th>
+          <th>回収予定日</th>
+          <th>回収日</th>
+          <th>状態</th>
+          <th>備考</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in logs %}
+        <tr>
+          <td>{{ item.customer or '-' }}</td>
+          <td>{{ item.product_no }}</td>
+          <td>{{ item.product_name }}</td>
+          <td>{{ item.process_no }} {{ item.process_name }}</td>
+          <td>{{ item.vendor_name or '-' }}</td>
+          <td>{{ item.outsource_process_name or '-' }}</td>
+          <td>{{ item.shipped_date or '-' }}</td>
+          <td>{{ item.due_date or '-' }}</td>
+          <td>{{ item.returned_date or '-' }}</td>
+          <td>{{ '外注中' if item.status == 'shipped' else '戻り済み' }}</td>
+          <td>{{ item.note or '-' }}</td>
+          <td>
+            {% if item.status == 'shipped' %}
+            <form class="inline-row" method="post" action="/outsource/{{ item.id }}/return">
+              <input type="date" name="returned_date" required>
+              <input name="note" placeholder="備考">
+              <button class="button">戻り登録</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="12">該当する外注データはありません。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

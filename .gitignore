@@ -1,0 +1,44 @@
+﻿# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual environment
+.venv/
+venv/
+env/
+
+# Environment / secrets
+.env
+.env.*
+*.secret
+secrets.*
+certs/*.pem
+certs/*.key
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+instance/
+data/
+
+# Uploads / generated files
+uploads/
+logs/
+*.log
+
+# Excel / production data
+*.xlsx
+*.xlsm
+*.xls
+
+# Node / frontend
+node_modules/
+dist/
+build/
+
+# OS
+.DS_Store
+Thumbs.db

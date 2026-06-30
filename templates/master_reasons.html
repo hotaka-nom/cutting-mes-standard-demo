@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title">
+    <div>
+      <h1>理由マスタ</h1>
+      <p class="muted-text">中断・停止・削除・取消・保留・キャンセル理由だけを管理します。</p>
+    </div>
+  </div>
+  {% if request.query_params.get("error") %}
+  <div class="notice error">
+    {% if request.query_params.get("error") == "duplicate" %}同じカテゴリに同じ理由が既に登録されています。
+    {% elif request.query_params.get("error") == "validation" %}理由名またはカテゴリを確認してください。
+    {% elif request.query_params.get("error") == "permission" %}理由マスタを操作する権限がありません。
+    {% elif request.query_params.get("error") == "reason_missing" %}対象の理由が見つかりません。
+    {% elif request.query_params.get("error") == "update_failed" %}理由の編集に失敗しました。
+    {% elif request.query_params.get("error") == "delete_failed" %}理由の削除に失敗しました。
+    {% else %}理由を登録できませんでした。重複、入力内容、権限を確認してください。
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if request.query_params.get("updated") %}
+  <div class="notice success">理由を更新しました。</div>
+  {% endif %}
+  {% if request.query_params.get("deleted") %}
+  <div class="notice success">未使用の理由を削除しました。</div>
+  {% endif %}
+  {% if request.query_params.get("disabled") %}
+  <div class="notice success">使用済み理由のため、履歴を残して無効化しました。</div>
+  {% endif %}
+</section>
+
+{% macro reason_card(title, description, action, items, tag_kind, route_kind, reason_type=None, danger=False) %}
+<section class="section-band reason-card reason-card-{{ tag_kind }}">
+  <div class="reason-card-header">
+    <h2 class="compact-title">{{ title }}</h2>
+    <p class="muted-text">{{ description }}</p>
+  </div>
+
+  <div class="reason-form-block">
+    <h3>新規追加</h3>
+    <form class="reason-form" method="post" action="{{ action }}">
+      {% if reason_type %}<input type="hidden" name="reason_type" value="{{ reason_type }}">{% endif %}
+      <div class="reason-form-row">
+        <label class="reason-field">理由<input name="name" required></label>
+        <label class="reason-field">備考<input name="note"></label>
+        <button class="button {{ 'danger' if danger else '' }} reason-submit">追加</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="reason-list-block">
+    <div class="reason-list-title">登録済み理由</div>
+    <div class="reason-table-wrap">
+      <table class="reason-table">
+        <thead>
+          <tr>
+            <th>理由</th>
+            <th>備考</th>
+            <th>状態</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in items %}
+          <tr>
+            <td><span class="reason-tag reason-tag-{{ tag_kind }} {{ 'is-inactive' if not item.is_active else '' }}">{{ item.name }}</span></td>
+            <td>{{ item.note or '-' }}</td>
+            <td>{{ '有効' if item.is_active else '無効' }}</td>
+            <td class="reason-action-cell">
+              <div class="reason-actions">
+                <details class="reason-edit-panel">
+                  <summary class="button secondary action-button-sm reason-small-button">編集</summary>
+                  <form class="reason-edit-form" method="post" action="/masters/reasons/{{ route_kind }}/{{ item.id }}/update">
+                    {% if route_kind == 'general' %}
+                    <label>カテゴリ
+                      <select name="reason_type" required>
+                        <option value="delete" {% if item.reason_type == 'delete' %}selected{% endif %}>削除理由</option>
+                        <option value="cancel" {% if item.reason_type == 'cancel' %}selected{% endif %}>取消・キャンセル理由</option>
+                        <option value="hold" {% if item.reason_type == 'hold' %}selected{% endif %}>保留理由</option>
+                      </select>
+                    </label>
+                    {% endif %}
+                    <label>理由<input name="name" value="{{ item.name }}" required></label>
+                    <label>備考<input name="note" value="{{ item.note or '' }}"></label>
+                    <button class="button action-button-sm reason-small-button" type="submit">保存</button>
+                  </form>
+                </details>
+                <form class="reason-delete-form" method="post" action="/masters/reasons/{{ route_kind }}/{{ item.id }}/delete" onsubmit="return confirm('この理由を削除しますか？既に履歴で使用されている場合は削除できません。');">
+                  <button class="button danger action-button-sm reason-small-button" type="submit">削除</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4"><span class="muted-text">登録なし</span></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+{% endmacro %}
+
+{{ reason_card(
+  '中断理由',
+  '昼休み、休憩、材料待ち、図面確認、作業者交代など、作業都合・運用都合の一時中断です。',
+  '/masters/pause-reasons',
+  pause_reasons,
+  'pause',
+  'pause'
+) }}
+
+{{ reason_card(
+  '停止理由',
+  '機械トラブル、工具破損、アラーム、品質異常など、加工・設備・品質起因の停止です。',
+  '/masters/stop-reasons',
+  stop_reasons,
+  'stop',
+  'stop',
+  danger=True
+) }}
+
+{% set reason_sections = [
+  ('delete', '削除理由', 'テストデータや誤登録データを削除する際に記録する理由です。', 'delete'),
+  ('cancel', '取消・キャンセル理由', '工番や予定を取消・キャンセル扱いにする際に記録する理由です。', 'cancel'),
+  ('hold', '保留理由', '確認待ち、判断待ちなど、一時的に保留する際に記録する理由です。', 'hold')
+] %}
+{% for reason_type, title, description, tag_kind in reason_sections %}
+{{ reason_card(
+  title,
+  description,
+  '/masters/reasons/general',
+  reasons_by_type.get(reason_type, []),
+  tag_kind,
+  'general',
+  reason_type=reason_type
+) }}
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title"><h1>機械マスタ管理</h1><a class="button" href="/machines/qr-print" target="_blank">全機械QRを一括印刷</a></div>
+  {% if error == "duplicate" %}
+  <div class="notice error">機械IDまたは機械名が重複しています。</div>
+  {% elif error == "invalid_value" %}
+  <div class="notice error">時間単価と表示順は0以上で入力してください。</div>
+  {% elif error == "qr_permission" %}
+  <div class="notice error">機械QRコードの印刷権限がありません。</div>
+  {% endif %}
+  <form class="inline-form" method="post" action="/masters/machines">
+    <label>機械ID<input name="code" required></label>
+    <label>機械名<input name="name" required></label>
+    <label>メーカー<input name="manufacturer"></label>
+    <label>型式<input name="model"></label>
+    <label>機械分類<input name="category"></label>
+    <label>時間単価<input name="hourly_rate" type="number" min="0" step="0.1" value="0"></label>
+    <label>表示順<input name="display_order" type="number" min="0" value="0"></label>
+    <label>備考<input name="note"></label>
+    <input type="hidden" name="is_active" value="1">
+    <button class="button">新規追加</button>
+  </form>
+</section>
+
+<section class="section-band">
+  <h2 class="compact-title">機械一覧</h2>
+  <div class="table-wrap">
+    <table class="master-table">
+      <thead>
+        <tr>
+          <th>機械ID</th><th>機械名</th><th>メーカー</th><th>型式</th><th>機械分類</th>
+          <th>時間単価</th><th>表示順</th><th>有効</th><th>備考</th><th>使用中</th><th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for machine in machines %}
+        <tr>
+          <form method="post" action="/masters/machines/{{ machine.id }}">
+            <td><input name="code" value="{{ machine.code }}" required></td>
+            <td><input name="name" value="{{ machine.name }}" required></td>
+            <td><input name="manufacturer" value="{{ machine.manufacturer or '' }}"></td>
+            <td><input name="model" value="{{ machine.model or '' }}"></td>
+            <td><input name="category" value="{{ machine.category or '' }}"></td>
+            <td><input name="hourly_rate" type="number" min="0" step="0.1" value="{{ machine.hourly_rate }}"></td>
+            <td><input name="display_order" type="number" min="0" value="{{ machine.display_order }}"></td>
+            <td>
+              <select name="is_active">
+                <option value="1" {% if machine.is_active %}selected{% endif %}>有効</option>
+                <option value="0" {% if not machine.is_active %}selected{% endif %}>無効</option>
+              </select>
+            </td>
+            <td><input name="note" value="{{ machine.note or '' }}"></td>
+            <td>{% if machine.is_used %}あり{% else %}-{% endif %}</td>
+            <td class="actions-cell">
+              <button class="button" type="submit">更新</button>
+              <a class="button secondary" href="/machines/{{ machine.id }}/qr" target="_blank">QR印刷</a>
+              <button class="button secondary" type="submit" formaction="/masters/machines/{{ machine.id }}/delete">削除</button>
+            </td>
+          </form>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

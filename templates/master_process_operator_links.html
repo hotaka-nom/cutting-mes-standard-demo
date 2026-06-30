@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title">
+    <div>
+      <h1>工程-作業者対応マスタ</h1>
+      <p class="muted-text">工程ごとに担当候補として表示する作業者を設定します。未設定の工程は全ての作業者候補を表示します。</p>
+    </div>
+  </div>
+  {% if error == "duplicate" %}
+  <div class="notice error">同じ工程と作業者の対応が既に登録されています。</div>
+  {% elif error == "missing" %}
+  <div class="notice error">工程または作業者候補が見つかりません。</div>
+  {% endif %}
+  <form class="inline-form" method="post" action="/masters/process-operator-links">
+    <label>工程
+      <select name="process_master_id" required>
+        {% for process in process_masters %}
+        <option value="{{ process.id }}">{{ process.display_order }} {{ process.name }}{% if not process.is_active %}（無効）{% endif %}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>作業者候補
+      <select name="user_id" required>
+        {% for user in work_users %}
+        <option value="{{ user.id }}">{{ user.operator_code }} {{ (user.display_name or user.username)|display_name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>有効
+      <select name="is_active">
+        <option value="1">有効</option>
+        <option value="0">無効</option>
+      </select>
+    </label>
+    <label>備考<input name="note"></label>
+    <button class="button">追加</button>
+  </form>
+</section>
+
+<section class="section-band">
+  <h2 class="compact-title">対応一覧</h2>
+  <div class="table-wrap">
+    <table class="master-table">
+      <thead>
+        <tr>
+          <th>工程名</th>
+          <th>作業者</th>
+          <th>有効/無効</th>
+          <th>備考</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for link in links %}
+        <tr>
+          <form method="post" action="/masters/process-operator-links/{{ link.id }}">
+            <td>
+              <select name="process_master_id">
+                {% for process in process_masters %}
+                <option value="{{ process.id }}" {% if process.id == link.process_master_id %}selected{% endif %}>{{ process.display_order }} {{ process.name }}{% if not process.is_active %}（無効）{% endif %}</option>
+                {% endfor %}
+              </select>
+            </td>
+            <td>
+              <select name="user_id">
+                {% for user in work_users %}
+                <option value="{{ user.id }}" {% if user.id == link.user_id %}selected{% endif %}>{{ user.operator_code }} {{ (user.display_name or user.username)|display_name }}</option>
+                {% endfor %}
+              </select>
+            </td>
+            <td>
+              <select name="is_active">
+                <option value="1" {% if link.is_active %}selected{% endif %}>有効</option>
+                <option value="0" {% if not link.is_active %}selected{% endif %}>無効</option>
+              </select>
+            </td>
+            <td><input name="note" value="{{ link.note or '' }}"></td>
+            <td class="actions-cell">
+              <div class="row-actions">
+                <button class="button">保存</button>
+                <button class="button danger" type="submit" formaction="/masters/process-operator-links/{{ link.id }}/delete" onclick="return confirm('この工程・作業者対応を削除しますか？');">削除</button>
+              </div>
+            </td>
+          </form>
+        </tr>
+        {% else %}
+        <tr><td colspan="5">工程-作業者対応はまだ登録されていません。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

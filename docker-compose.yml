@@ -1,0 +1,53 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: mes-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mes_db
+      POSTGRES_USER: mes_user
+      POSTGRES_PASSWORD: mes_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - mes_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mes_user -d mes_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mes-app:
+    build: .
+    container_name: mes-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg2://mes_user:mes_password@postgres:5432/mes_db
+    ports:
+      - "8000:8000"
+
+  caddy:
+    image: caddy:2
+    container_name: mes-https-proxy
+    restart: unless-stopped
+    depends_on:
+      - mes-app
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certs:/certs:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  mes_postgres_data:
+    name: mes_mes_postgres_data
+  caddy_data:
+    name: mes_caddy_data
+  caddy_config:
+    name: mes_caddy_config

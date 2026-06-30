@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band qr-print">
+  <div class="section-title"><div><h1>製品QRコード</h1><p class="muted-text">図面・作業指示書の封筒に貼り付けて使用します。</p></div><button class="button" onclick="window.print()">印刷</button></div>
+  <div class="qr-label"><img src="/qr/products/{{ product.id }}.png" alt="{{ product.product_no }} QRコード"><div><strong>{{ product.customer or '-' }}</strong><h2>{{ product.product_no }}</h2><p>{{ product.name }}</p><p>数量: {{ product.quantity }} / 納期: {{ product.due_date or '-' }}</p><code>{{ product.qr_code_value }}</code></div></div>
+</section>
+{% endblock %}

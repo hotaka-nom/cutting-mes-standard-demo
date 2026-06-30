@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title">
+    <div>
+      <span class="code">{{ schedule.product_no }}</span>
+      <h1>スケジュール編集</h1>
+      <p class="muted-text">{{ schedule.product_name }} / {{ schedule.process_no }} {{ schedule.process_name }}</p>
+    </div>
+    <a class="button secondary" href="/schedules">予定表へ</a>
+  </div>
+  {% if request.query_params.get("error") == "overlap" %}
+  <div class="notice error">同じ機械で同じ時間帯に予定が重複しています。</div>
+  {% elif request.query_params.get("error") == "invalid_time" %}
+  <div class="notice error">予定終了日時は予定開始日時より後にしてください。</div>
+  {% elif request.query_params.get("error") == "product_locked" %}
+  <div class="notice error">完了またはキャンセル済みの工番は予定を編集できません。</div>
+  {% elif request.query_params.get("error") == "machine_mismatch" %}
+  <div class="notice error">選択した工程に対応していない機械です。</div>
+  {% elif request.query_params.get("error") == "operator_mismatch" %}
+  <div class="notice error">選択した作業者は、この工程の作業者候補に登録されていません。</div>
+  {% elif request.query_params.get("error") == "process_not_schedulable" %}
+  <div class="notice error">この工程は機械別ガントの登録対象外です。外注加工は外注管理で登録してください。</div>
+  {% endif %}
+  {% if locked %}
+  <div class="notice error">この工番は{{ schedule.product_status }}のため、予定を編集できません。</div>
+  {% endif %}
+  <form class="inline-form" method="post" action="/schedules/{{ schedule.id }}/edit">
+    <input type="hidden" id="schedule-edit-process"
+           data-process-id="{{ schedule.process_id }}"
+           data-process-master-id="{{ schedule.process_master_id or '' }}"
+           data-current-machine-id="{{ schedule.machine_id }}"
+           data-process-no="{{ schedule.process_no or '' }}"
+           data-process-name="{{ schedule.process_name }}">
+    <label>使用機械
+      <select name="machine_id" id="schedule-machine-id" required {% if locked %}disabled{% endif %}>
+        {% for machine in machines %}
+        <option value="{{ machine.id }}" data-machine-code="{{ machine.code }}" {% if machine.id == schedule.machine_id %}selected{% endif %}>{{ machine.code }} {{ machine.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <p id="schedule-machine-hint" class="form-hint hidden"></p>
+    <label>担当者
+      <select name="operator_id" id="schedule-operator-id" {% if locked %}disabled{% endif %}>
+        <option value="">未設定</option>
+        {% for operator in operators %}
+        <option value="{{ operator.id }}"
+                data-process-master-ids="{{ operator.linked_process_master_ids or '' }}"
+                {% if operator.is_current_only %}data-current-only="1"{% endif %}
+                {% if operator.id == schedule.operator_id %}selected{% endif %}>{{ operator.code }} {{ operator.name }}{% if operator.is_current_only %}（現在値）{% endif %}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>予定開始日時<input type="datetime-local" name="planned_start_at" value="{{ schedule.planned_start_value }}" step="300" required {% if locked %}disabled{% endif %}></label>
+    <label>予定終了日時<input type="datetime-local" name="planned_end_at" value="{{ schedule.planned_end_value }}" step="300" required {% if locked %}disabled{% endif %}></label>
+    <label>ステータス
+      <select name="status" {% if locked %}disabled{% endif %}>
+        <option value="not_started" {% if schedule.status == "not_started" %}selected{% endif %}>未着手</option>
+        <option value="in_progress" {% if schedule.status == "in_progress" %}selected{% endif %}>進行中</option>
+        <option value="completed" {% if schedule.status == "completed" %}selected{% endif %}>完了</option>
+        <option value="delayed" {% if schedule.status == "delayed" %}selected{% endif %}>遅延</option>
+        <option value="on_hold" {% if schedule.status == "on_hold" %}selected{% endif %}>保留</option>
+      </select>
+    </label>
+    <label>備考<input name="note" value="{{ schedule.note or '' }}" {% if locked %}disabled{% endif %}></label>
+    <button class="button" {% if locked %}disabled{% endif %}>更新</button>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title">
+    <div><h1>{{ title }}</h1><p class="muted-text">{{ start_date }} 〜 {{ end_date }}</p></div>
+    <div class="row-actions">
+      <a class="button" href="{{ csv_url }}">CSV出力</a>
+      <a class="button secondary" href="/records?{{ query }}">イベント実績へ戻る</a>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>名称</th><th>イベント数</th><th>中断回数</th><th>停止回数</th><th>良品数</th><th>不良数</th></tr></thead>
+      <tbody>
+        {% for item in items %}
+        <tr><td>{{ item.name }}</td><td>{{ item.events }}</td><td>{{ item.pauses }}</td><td>{{ item.stops or 0 }}</td><td>{{ item.good_qty }}</td><td>{{ item.defect_qty }}</td></tr>
+        {% else %}
+        <tr><td colspan="6">該当するイベントはありません。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

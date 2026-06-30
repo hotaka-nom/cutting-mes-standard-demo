@@ -1,0 +1,16 @@
+.git
+.agents
+.codex
+__pycache__/
+*.pyc
+.env
+backups/
+logs/
+certs/*.pem
+certs/*.key
+mes.db
+*.db
+*.dump
+uvicorn.*.log
+server_*.log
+summary_debug.log

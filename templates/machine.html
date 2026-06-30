@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title">
+    <div>
+      <span class="code">{{ machine.code }}</span>
+      <h1>{{ machine.name }}</h1>
+    </div>
+    <a class="button secondary" href="/">一覧へ</a>
+  </div>
+
+  {% if request.query_params.get("error") == "already_running" %}
+  <div class="notice error">この機械はすでに稼働中です。停止してから開始してください。</div>
+  {% elif request.query_params.get("error") == "no_running_record" %}
+  <div class="notice error">停止できる稼働中データがありません。</div>
+  {% elif request.query_params.get("error") == "already_stopped" %}
+  <div class="notice error">この工程はすでに停止中です。</div>
+  {% elif request.query_params.get("error") == "process_missing" %}
+  <div class="notice error">選択した工程が存在しません。</div>
+  {% elif request.query_params.get("error") == "process_mismatch" %}
+  <div class="notice error">選択した工程がこの品名に紐づいていません。</div>
+  {% elif request.query_params.get("error") == "operator_mismatch" %}
+  <div class="notice error">選択した作業者は、この工程の作業者候補に登録されていません。</div>
+  {% elif request.query_params.get("error") == "process_inconsistent" %}
+  <div class="notice error">工程データに不整合があります。管理者に確認してください。</div>
+  {% elif request.query_params.get("error") == "product_locked" %}
+  <div class="notice error">完了・保留・キャンセルの工番は新規実績登録できません。工番一覧から再開してください。</div>
+  {% endif %}
+
+  {% if active_record %}
+  <div class="current-run">
+    <div>
+      <span class="code">{% if active_record.is_stopped and active_record.process_current_status == 'paused' %}中断中{% elif active_record.is_stopped %}停止中{% else %}作業中{% endif %}（{{ active_record.work_phase_label }}）</span>
+      <h2>{{ active_record.product_no }} / {{ active_record.process_no }} {{ active_record.process_name }}</h2>
+    </div>
+    <dl>
+      <div><dt>作業者</dt><dd>{{ active_record.operator_name }}</dd></div>
+      <div><dt>開始時刻</dt><dd>{{ active_record.start_at }}</dd></div>
+    </dl>
+    {% if active_record.is_stopped %}
+    <p class="notice error">{% if active_record.process_current_status == 'paused' %}中断中{% else %}停止中{% endif %}: {{ active_record.stop_reason_text or '-' }}</p>
+    <form class="inline-form" method="post" action="/operations/resume">
+      <input type="hidden" name="machine_id" value="{{ machine.id }}">
+      <label>再開区分<select name="work_phase" required><option value="setup" {% if active_record.work_phase == 'setup' %}selected{% endif %}>段取り</option><option value="machining" {% if active_record.work_phase != 'setup' %}selected{% endif %}>加工</option></select></label>
+      <button class="action run" type="submit">再開</button>
+    </form>
+    <form method="post" action="/operations/finish">
+      <input type="hidden" name="machine_id" value="{{ machine.id }}">
+      <label>終了メモ<input name="note" placeholder="任意"></label>
+      <button class="action run" type="submit">終了</button>
+    </form>
+    {% else %}
+    <form method="post" action="/operations/pause">
+      <input type="hidden" name="machine_id" value="{{ machine.id }}">
+      <label>中断理由<select name="pause_reason_id" required><option value="">選択してください</option>{% for reason in pause_reasons %}<option value="{{ reason.id }}">{{ reason.name }}</option>{% endfor %}</select></label>
+      <label>補足<input name="pause_reason_text" placeholder="その他・補足"></label>
+      <button class="action idle" type="submit">中断</button>
+    </form>
+    <form method="post" action="/operations/stop">
+      <input type="hidden" name="machine_id" value="{{ machine.id }}">
+      <label>停止理由<select name="stop_reason_id" required><option value="">選択してください</option>{% for reason in stop_reasons %}<option value="{{ reason.id }}">{{ reason.name }}</option>{% endfor %}</select></label>
+      <label>補足<input name="stop_reason_text" placeholder="その他・補足"></label>
+      <button class="action idle" type="submit">停止</button>
+    </form>
+    <form method="post" action="/operations/finish">
+      <input type="hidden" name="machine_id" value="{{ machine.id }}">
+      <label>終了メモ<input name="note" placeholder="任意"></label>
+      <button class="action run" type="submit">終了</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <form class="operation-panel" method="post" action="/operations/start">
+    <input type="hidden" name="machine_id" value="{{ machine.id }}">
+    <div class="form-grid">
+      <label>製品（客先 / 工番 / 品名）
+        <select name="product_id" id="operation-product-id" required {% if active_record %}disabled{% endif %}>
+          <option value="">未選択</option>
+          {% for product in products %}
+          <option value="{{ product.id }}">{{ product.customer or '-' }} / {{ product.product_no }} / {{ product.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>工程
+        <select name="process_id" id="operation-process-id" required {% if active_record %}disabled{% endif %}>
+          <option value="">未選択</option>
+          {% for process in processes %}
+          <option value="{{ process.id }}" data-product-id="{{ process.product_id }}" data-process-master-id="{{ process.process_master_id or '' }}">{{ process.process_no }} {{ process.name }} / {{ process.current_status }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>作業者
+        <select name="user_id" id="operation-user-id" required {% if active_record %}disabled{% endif %}>
+          <option value="">未選択</option>
+          {% for work_user in work_users %}
+          <option value="{{ work_user.id }}"
+                  data-process-master-ids="{{ work_user.linked_process_master_ids or '' }}"
+                  {% if logged_user.role == 'worker' and logged_user.id == work_user.id %}selected{% endif %}
+                  {% if logged_user.role == 'worker' and logged_user.id != work_user.id %}disabled data-locked-disabled="1"{% endif %}>{{ (work_user.display_name or work_user.username)|display_name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>メモ
+        <input name="note" placeholder="任意" {% if active_record %}disabled{% endif %}>
+      </label>
+    </div>
+    <div class="button-grid">
+      <button class="action run" type="submit" name="work_phase" value="setup" {% if active_record %}disabled{% endif %}>段取り開始</button>
+      <button class="action run" type="submit" name="work_phase" value="machining" {% if active_record %}disabled{% endif %}>加工開始</button>
+    </div>
+  </form>
+</section>
+
+<section class="section-band">
+  <h2 class="compact-title">直近実績</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>開始</th><th>終了</th><th>予定分</th><th>実績分</th><th>差異分</th><th>達成率</th><th>状態</th><th>工番</th><th>工程</th><th>作業者</th><th>メモ</th></tr></thead>
+      <tbody>
+        {% for record in records %}
+        <tr>
+          <td>{{ record.start_at }}</td>
+          <td>{{ record.end_at or "-" }}</td>
+          <td>{{ record.planned_minutes }}</td>
+          <td>{{ record.duration_minutes if record.duration_minutes is not none else "-" }}</td>
+          <td>{% if record.variance_minutes is not none %}{% if record.variance_minutes > 0 %}+{% endif %}{{ record.variance_minutes }}{% else %}-{% endif %}</td>
+          <td>{% if record.achievement_rate is not none %}{{ "%g"|format(record.achievement_rate) }}%{% else %}-{% endif %}</td>
+          <td>{% if record.status == "running" %}稼働中{% else %}停止{% endif %}</td>
+          <td>{{ record.product_no }}</td>
+          <td>{{ record.process_no }} {{ record.process_name }}</td>
+          <td>{{ record.operator_name }}</td>
+          <td>{{ record.start_note or record.stop_note or "" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

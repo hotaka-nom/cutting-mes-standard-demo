@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ '全機械QRコード' if bulk else '機械QRコード' }}</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body class="qr-label-page">
+  <header class="qr-print-toolbar">
+    <div><h1>{{ '全機械QRコード' if bulk else '機械QRコード' }}</h1><p>機械本体へ貼付するためのラベルです。</p></div>
+    <button class="button" onclick="window.print()">印刷</button>
+  </header>
+  <main class="machine-label-sheet">
+    {% for machine in machines %}
+    <article class="machine-qr-label">
+      <div class="machine-qr-heading">
+        <span>機械QRコード</span>
+        <strong>{{ machine.code }}</strong>
+      </div>
+      <h2>{{ machine.name }}</h2>
+      <p>部署: {{ machine.department or machine.category or '未設定' }}</p>
+      <img src="/qr/machines/{{ machine.id }}.png" alt="{{ machine.code }} のQRコード">
+      <code>{{ machine.qr_code_value }}</code>
+    </article>
+    {% endfor %}
+  </main>
+</body>
+</html>

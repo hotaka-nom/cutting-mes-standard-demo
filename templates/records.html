@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title">
+    <div>
+      <h1>イベント実績確認</h1>
+      <p class="muted-text">{{ start_date }} 〜 {{ end_date }}</p>
+    </div>
+  </div>
+  <form class="report-filter" method="get" action="/records">
+    <label>工番<input name="product_no" value="{{ product_no }}" placeholder="工番の一部"></label>
+    <label>品名<input name="product_name" value="{{ product_name }}" placeholder="品名の一部"></label>
+    <label>開始日<input type="date" name="start_date" value="{{ start_date }}" required></label>
+    <label>終了日<input type="date" name="end_date" value="{{ end_date }}" required></label>
+    <label>作業者
+      <select name="operator_id">
+        <option value="">すべて</option>
+        {% for operator in operators %}
+        <option value="{{ operator.id }}" {% if operator_id == operator.id|string %}selected{% endif %}>{{ operator.code }} {{ operator.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>機械
+      <select name="machine_id">
+        <option value="">すべて</option>
+        {% for machine in machines %}
+        <option value="{{ machine.id }}" {% if machine_id == machine.id|string %}selected{% endif %}>{{ machine.code }} {{ machine.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>イベント種別<input name="event_type" value="{{ event_type }}" placeholder="例 stop_start"></label>
+    <button class="button">検索</button>
+    <a class="button secondary" href="/records">クリア</a>
+  </form>
+  <div class="report-action-panel">
+    <div class="report-action-group">
+      <span class="report-action-title">CSV出力・詳細</span>
+      <div class="report-action-buttons">
+        {% if can_export %}<a class="button" href="/records.csv?{{ query }}">CSV出力</a>{% endif %}
+        <a class="button secondary" href="/records/details?{{ query }}">イベント詳細</a>
+      </div>
+    </div>
+    <div class="report-action-group">
+      <span class="report-action-title">詳細分析</span>
+      <div class="report-action-buttons">
+        <a class="button secondary" href="/records/by-worker?{{ query }}">作業者別</a>
+        <a class="button secondary" href="/records/by-machine?{{ query }}">機械別</a>
+        <a class="button secondary" href="/records/stop-analysis?{{ query }}">停止分析</a>
+        <a class="button secondary" href="/records/stop-details?{{ query }}">停止明細</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+{% for label,items in summaries.items() if label in ["工番別", "工程別"] %}
+<section class="section-band">
+  <h2 class="compact-title">{{ label }}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>名称</th><th>イベント数</th><th>中断回数</th><th>停止回数</th><th>良品数</th><th>不良数</th></tr></thead>
+      <tbody>
+        {% for item in items %}
+        <tr><td>{{ item.name }}</td><td>{{ item.events }}</td><td>{{ item.pauses }}</td><td>{{ item.stops or 0 }}</td><td>{{ item.good_qty }}</td><td>{{ item.defect_qty }}</td></tr>
+        {% else %}
+        <tr><td colspan="6">該当するイベントはありません。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endfor %}
+{% endblock %}

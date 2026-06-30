@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title">
+    <div><h1>停止分析</h1><p class="muted-text">{{ start_date }} 〜 {{ end_date }}</p></div>
+    <div class="row-actions">
+      <a class="button" href="{{ csv_url }}">CSV出力</a>
+      <a class="button secondary" href="/records?{{ query }}">イベント実績へ戻る</a>
+    </div>
+  </div>
+  <div class="stop-summary-grid">
+    {% for label,items in stop_summaries.items() %}
+    <div class="stop-summary">
+      <h3>{{ label }}</h3>
+      <table>
+        <thead><tr><th>名称</th><th>回数</th><th>時間</th></tr></thead>
+        <tbody>
+          {% for item in items %}
+          <tr><td>{{ item.name }}</td><td>{{ item.count }}</td><td>{{ item.minutes }}分</td></tr>
+          {% else %}
+          <tr><td colspan="3">停止・中断実績はありません。</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,12 @@
+{
+    default_sni 192.168.1.100
+}
+
+https://192.168.1.100 {
+    tls /certs/mes-192.168.1.100.pem /certs/mes-192.168.1.100-key.pem
+
+    reverse_proxy mes-app:8000 {
+        header_up X-Forwarded-Proto https
+        header_up X-Forwarded-Host {host}
+    }
+}

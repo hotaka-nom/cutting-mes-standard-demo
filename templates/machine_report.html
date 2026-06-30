@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title">
+    <div>
+      <h1>機械別稼働率レポート</h1>
+      <p class="muted-text">{{ report.start_day }} 〜 {{ report.end_day }}</p>
+    </div>
+  </div>
+
+  <form class="report-filter" method="get" action="/reports/machines">
+    <label>期間
+      <select name="period">
+        <option value="daily" {% if report.period == "daily" %}selected{% endif %}>日次</option>
+        <option value="weekly" {% if report.period == "weekly" %}selected{% endif %}>週次</option>
+        <option value="monthly" {% if report.period == "monthly" %}selected{% endif %}>月次</option>
+      </select>
+    </label>
+    <label>基準日
+      <input type="date" name="target_date" value="{{ report.base_date }}">
+    </label>
+    <label>1日あたり計画稼働時間（分）
+      <input type="number" min="0" name="planned_minutes_per_day" value="{{ report.planned_minutes_per_day }}">
+    </label>
+    <button class="button" type="submit">表示</button>
+  </form>
+</section>
+
+<section class="summary-grid report-metrics">
+  <div class="metric">
+    <span>対象日数</span>
+    <strong>{{ report.days }}</strong>
+  </div>
+  <div class="metric">
+    <span>1日計画分</span>
+    <strong>{{ report.planned_minutes_per_day }}</strong>
+  </div>
+  <div class="metric">
+    <span>機械数</span>
+    <strong>{{ report.rows|length }}</strong>
+  </div>
+</section>
+
+<section class="section-band">
+  <h2 class="compact-title">機械別ランキング</h2>
+  <div class="table-wrap">
+    <table class="ranking-table">
+      <thead>
+        <tr>
+          <th>順位</th>
+          <th>機械</th>
+          <th>計画稼働時間</th>
+          <th>稼働時間</th>
+          <th>停止時間</th>
+          <th>稼働率</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in report.rows %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td>
+            <strong>{{ row.machine_code }}</strong>
+            <span class="muted-cell">{{ row.machine_name }}</span>
+          </td>
+          <td>{{ row.planned_minutes }}分</td>
+          <td>{{ row.run_minutes }}分</td>
+          <td>{{ row.stop_minutes }}分</td>
+          <td>
+            <div class="rate-cell">
+              <strong>{{ "%g"|format(row.utilization_rate) }}%</strong>
+              <span class="rate-bar"><span style="width: {{ row.utilization_bar }}%"></span></span>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

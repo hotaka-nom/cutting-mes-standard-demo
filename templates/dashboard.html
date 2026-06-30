@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="dashboard-refresh" data-auto-refresh="5000"></div>
+
+<section class="summary-grid dashboard-metrics">
+  {% for label, count in status_counts.items() %}
+  <div class="metric metric-{{ label }}">
+    <span>{{ label }}</span>
+    <strong>{{ count }}</strong>
+  </div>
+  {% endfor %}
+</section>
+
+<section class="section-band">
+  <div class="section-title">
+    <h1>現在の稼働状況</h1>
+    <div class="row-actions">
+      {% for key, group in machine_groups.items() %}
+      <a class="button {% if key != selected_machine_group %}secondary{% endif %}" href="/?machine_group={{ key }}">{{ group.label }}</a>
+      {% endfor %}
+      <a class="button secondary" href="/summary">実績集計</a>
+    </div>
+  </div>
+  <div class="dashboard-grid">
+    {% for machine in machines %}
+    <article class="dashboard-card dashboard-card-{{ machine.status_class }}">
+      <div class="dashboard-card-head">
+        <div>
+          <span class="code">{{ machine.code }}</span>
+          <h2>{{ machine.name }}</h2>
+        </div>
+        <span class="status-pill status-pill-{{ machine.status_class }}">{{ machine.status }}</span>
+      </div>
+      <dl class="dashboard-fields">
+        <div><dt>機械名</dt><dd>{{ machine.name }}</dd></div>
+        <div><dt>状態</dt><dd>{{ machine.status_detail or machine.status }}</dd></div>
+        <div><dt>客先</dt><dd>{{ machine.customer or "-" }}</dd></div>
+        <div><dt>工番</dt><dd>{{ machine.product_no or "-" }}</dd></div>
+        <div><dt>品名</dt><dd>{{ machine.product_name or "-" }}</dd></div>
+        <div><dt>工程名</dt><dd>{% if machine.process_no %}{{ machine.process_no }} {{ machine.process_name }}{% else %}-{% endif %}</dd></div>
+        <div><dt>作業者名</dt><dd>{{ machine.operator_name or "-" }}</dd></div>
+        <div><dt>開始時刻</dt><dd>{{ machine.start_at or "-" }}</dd></div>
+        <div><dt>経過時間</dt><dd>{{ machine.elapsed }}</dd></div>
+        <div><dt>予定時間</dt><dd>{{ machine.planned_minutes }}{% if machine.planned_minutes != "-" %}分{% endif %}</dd></div>
+        <div><dt>実績時間</dt><dd>{{ machine.actual_minutes }}{% if machine.actual_minutes != "-" %}分{% endif %}</dd></div>
+        <div><dt>差異</dt><dd class="{% if machine.variance_minutes.startswith('+') %}over{% endif %}">{{ machine.variance_minutes }}</dd></div>
+        <div><dt>達成率</dt><dd>{{ machine.achievement_rate }}</dd></div>
+        <div><dt>停止理由</dt><dd>{{ machine.stop_reason }}</dd></div>
+        {% if machine.is_stopped %}<div><dt>停止開始時刻</dt><dd>{{ machine.stopped_at }}</dd></div><div><dt>停止経過時間</dt><dd>{{ machine.stop_elapsed }}</dd></div>{% endif %}
+      </dl>
+      {% if machine.record_id %}
+        {% if machine.is_stopped %}
+        <form method="post" action="/operations/resume">
+          <input type="hidden" name="machine_id" value="{{ machine.id }}">
+          <label>再開区分<select name="work_phase"><option value="setup" {% if machine.work_phase == 'setup' %}selected{% endif %}>段取り</option><option value="machining" {% if machine.work_phase != 'setup' %}selected{% endif %}>加工</option></select></label>
+          <button class="button" type="submit">再開</button>
+        </form>
+        <form method="post" action="/operations/finish"><input type="hidden" name="machine_id" value="{{ machine.id }}"><button class="button secondary" type="submit">終了</button></form>
+        {% else %}
+        <form method="post" action="/operations/pause">
+          <input type="hidden" name="machine_id" value="{{ machine.id }}">
+          <label>中断理由<select name="pause_reason_id" required><option value="">選択してください</option>{% for reason in pause_reasons %}<option value="{{ reason.id }}">{{ reason.name }}</option>{% endfor %}</select></label>
+          <input name="pause_reason_text" placeholder="その他・補足">
+          <button class="button secondary" type="submit">中断</button>
+        </form>
+        <form method="post" action="/operations/stop">
+          <input type="hidden" name="machine_id" value="{{ machine.id }}">
+          <label>停止理由<select name="stop_reason_id" required><option value="">選択してください</option>{% for reason in stop_reasons %}<option value="{{ reason.id }}">{{ reason.name }}</option>{% endfor %}</select></label>
+          <input name="stop_reason_text" placeholder="その他・補足">
+          <button class="button secondary" type="submit">停止</button>
+        </form>
+        <form method="post" action="/operations/finish"><input type="hidden" name="machine_id" value="{{ machine.id }}"><button class="button" type="submit">終了</button></form>
+        {% endif %}
+      {% else %}
+      <a class="button" href="/machines/{{ machine.id }}">操作</a>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

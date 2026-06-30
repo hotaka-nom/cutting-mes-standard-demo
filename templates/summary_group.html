@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title">
+    <div>
+      <h1>{{ title }}</h1>
+      <p class="muted-text">{{ start_date or "未指定" }} 〜 {{ end_date or "未指定" }}</p>
+    </div>
+    <div class="row-actions">
+      <a class="button" href="{{ csv_url }}">CSV出力</a>
+      <a class="button secondary" href="/summary?{{ query }}">集計へ戻る</a>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>名称</th><th>段取り分</th><th>加工分</th><th>停止＋中断分</th><th>実績合計分</th><th>目標分</th><th>差異分</th></tr></thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td>{{ item.name }}</td>
+          <td>{{ item.setup }}</td>
+          <td>{{ item.run }}</td>
+          <td>{{ item.stop_pause or item.alarm or 0 }}</td>
+          <td>{{ item.actual }}</td>
+          <td>{{ item.target }}</td>
+          <td class="{% if item.diff > 0 %}over{% else %}under{% endif %}">{{ item.diff }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7">該当する実績はありません。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

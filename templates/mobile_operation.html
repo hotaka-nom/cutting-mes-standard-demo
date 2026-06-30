@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/styles.css"><title>作業実績</title></head>
+<body class="mobile-body"><main class="mobile-shell">
+{% if request.query_params.get('saved') %}<p class="notice success">実績を登録しました。</p>{% endif %}
+{% if request.query_params.get('error') %}<p class="notice error">状態または機械の空き状況を確認してください。</p>{% endif %}
+<div class="section-title"><div><h1>作業実績</h1><p class="muted-text">{{ user.username }} / {{ machine.code }} {{ machine.name }}</p></div><a class="button secondary" href="/mobile/scan">読み直す</a></div>
+<section class="mobile-card"><span>客先</span><strong>{{ product.customer or '-' }}</strong><span>工番</span><strong>{{ product.product_no }}</strong><span>品名</span><strong>{{ product.name }}</strong><span>数量 / 納期</span><strong>{{ product.quantity }} / {{ product.due_date or '-' }}</strong></section>
+{% if schedule %}<section class="mobile-card"><span>予定開始</span><strong>{{ schedule.planned_start_at }}</strong><span>予定終了</span><strong>{{ schedule.planned_end_at }}</strong><span>予定機械</span><strong>{{ schedule.machine_code }} {{ schedule.machine_name }}</strong></section>{% endif %}
+{% if process %}
+<section class="mobile-card {% if process.current_status == 'stopped' %}mobile-stop-card{% endif %}">
+  <span>現在工程</span><strong>{{ process.process_no }} {{ process.name }}</strong><span>状態</span><strong class="process-badge badge-{{ 'stopped' if process.current_status == 'stopped' else 'in-progress' if process.current_status in ('processing','setup_finished') else 'on-hold' if process.current_status == 'setup_running' else 'delayed' if process.current_status == 'paused' else 'not-started' }}">{{ process.current_status }}</strong>
+  {% if stop_info %}<span>停止開始</span><strong>{{ stop_info.event_time }}</strong><span>停止理由</span><strong>{{ stop_info.stop_reason_name or stop_info.stop_reason_text or '-' }}</strong><span>停止時間</span><strong>{{ stop_info.elapsed_minutes }}分</strong>{% endif %}
+</section>
+<form class="mobile-form" method="post" action="/mobile/event"><input type="hidden" name="product_id" value="{{ product.id }}"><input type="hidden" name="process_id" value="{{ process.id }}"><input type="hidden" name="machine_id" value="{{ machine.id }}">
+{% for code,label in events %}
+  {% if code == 'pause' %}
+  <details class="event-details"><summary class="mobile-action secondary">中断</summary><label>中断理由<select name="pause_reason_id">{% for reason in pause_reasons %}<option value="{{ reason.id }}">{{ reason.name }}</option>{% endfor %}</select></label><label>その他の内容<input name="pause_reason_text"></label><label>備考<input name="note"></label><button class="mobile-action secondary" name="event_type" value="pause">中断を確定</button></details>
+  {% elif code == 'stop_start' %}
+  <details class="event-details"><summary class="mobile-action danger">停止</summary><label>停止理由<select name="stop_reason_id" required>{% for reason in stop_reasons %}<option value="{{ reason.id }}">{{ reason.name }}</option>{% endfor %}</select></label><label>その他の内容<input name="stop_reason_text" placeholder="その他を選んだ場合は入力"></label><label>備考<input name="note"></label><button class="mobile-action danger" name="event_type" value="stop_start">停止を確定</button></details>
+  {% elif code == 'process_finish' %}
+  <details class="event-details"><summary class="mobile-action secondary">加工完了</summary><label>良品数<input name="good_qty" type="number" min="0"></label><label>不良数<input name="defect_qty" type="number" min="0" value="0"></label><label>備考<input name="note"></label><button class="mobile-action primary" name="event_type" value="process_finish">加工完了を確定</button></details>
+  {% elif code == 'stop_resume' %}
+  <button class="mobile-action resume" name="event_type" value="stop_resume">再開</button>
+  {% else %}
+  <button class="mobile-action primary" name="event_type" value="{{ code }}">{{ label }}</button>
+  {% endif %}
+{% endfor %}</form>
+{% if not events %}<p class="notice">この工程で現在操作できるイベントはありません。</p>{% endif %}
+{% else %}<p class="notice">対象工程がありません。</p>{% endif %}
+</main></body></html>

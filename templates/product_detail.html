@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title">
+    <div>
+      <span class="code">{{ product.product_no }}</span>
+      <h1>{{ product.name }}</h1>
+      <p class="muted-text">{{ product.customer or "-" }} / 数量 {{ product.quantity }} / 材料入り日 {{ product.material_arrival_date or "未設定" }} / 納期 {{ product.due_date or "-" }}</p>
+      <p><span class="process-badge badge-{{ product_status_class }}">{{ product_status_label }}</span></p>
+      {% if product.status == "キャンセル" or product.is_cancelled %}
+      <p class="notice error">取消済み{% if product.cancel_reason %}：{{ product.cancel_reason }}{% endif %}</p>
+      {% endif %}
+    </div>
+    <div class="row-actions">
+      {% if can_edit %}<a class="button secondary" href="/products/{{ product.id }}/qr">製品QR</a>{% endif %}
+      {% if can_edit_product %}<a class="button secondary" href="#product-edit">編集</a>{% endif %}
+      {% if can_delete_product and product.status != "キャンセル" %}
+        {% if can_delete_product_normally %}
+        <form method="post" action="/products/{{ product.id }}/delete" onsubmit="return confirm('この工番・品名を削除しますか？実績があるデータは削除できません。');">
+          <input type="hidden" name="delete_reason" value="詳細画面から削除">
+          <button class="button danger" type="submit">削除</button>
+        </form>
+        {% elif can_cancel_product %}
+        <details class="process-edit-panel">
+          <summary class="button danger">取消</summary>
+          <form method="post" action="/products/{{ product.id }}/cancel" onsubmit="return confirm('この製品を取消します。工程・予定・実績・履歴は削除されません。よろしいですか？');">
+            <label>取消理由
+              <select name="cancel_reason" required>
+                <option value="">選択してください</option>
+                <option value="誤登録">誤登録</option>
+                <option value="受注取消">受注取消</option>
+                <option value="客先都合">客先都合</option>
+                <option value="工程変更">工程変更</option>
+                <option value="テストデータ">テストデータ</option>
+                <option value="その他">その他</option>
+              </select>
+            </label>
+            <label>補足<input name="cancel_note" placeholder="必要に応じて入力"></label>
+            <button class="button danger" type="submit">取消する</button>
+          </form>
+        </details>
+        {% endif %}
+      {% endif %}
+      <a class="button secondary" href="/products">一覧へ</a>
+    </div>
+  </div>
+  <div class="progress-summary">
+    <div>
+      <span>進捗率</span>
+      <strong>{{ progress_rate }}%</strong>
+    </div>
+    <div>
+      <span>完了工程</span>
+      <strong>{{ completed_processes }} / {{ total_processes }}</strong>
+    </div>
+    <div>
+      <span>次工程</span>
+      <strong>{{ next_process_name }}</strong>
+    </div>
+    <span class="progress-bar"><span style="width: {{ progress_rate }}%"></span></span>
+  </div>
+</section>
+
+{% if can_edit_product %}
+<section class="section-band" id="product-edit">
+  <h2 class="compact-title">工番情報編集</h2>
+  {% if request.query_params.get('error') == 'duplicate_product' %}
+  <div class="notice error">同じ客先・工番・品名の製品が既に登録されています。</div>
+  {% elif request.query_params.get('error') == 'product_edit_permission' %}
+  <div class="notice error">工番情報を編集する権限がありません。</div>
+  {% elif request.query_params.get('error') == 'product_edit_invalid' %}
+  <div class="notice error">工番・品名・ステータスを確認してください。</div>
+  {% elif request.query_params.get('updated') == 'product' %}
+  <div class="notice success">工番情報を更新しました。</div>
+  {% endif %}
+  <form class="inline-form" method="post" action="/products/{{ product.id }}/edit">
+    <label>客先名<input name="customer" value="{{ product.customer or '' }}"></label>
+    <label>工番<input name="product_no" value="{{ product.product_no }}" required></label>
+    <label>品名<input name="name" value="{{ product.name }}" required></label>
+    <label>数量<input name="quantity" type="number" min="1" value="{{ product.quantity or 1 }}"></label>
+    <label>材料入り日<input name="material_arrival_date" type="date" value="{{ product.material_arrival_date or '' }}"></label>
+    <label>納期<input name="due_date" type="date" value="{{ product.due_date or '' }}"></label>
+    <label>ステータス<select name="status">{% for status_option in product_statuses|sort %}{% if status_option != "キャンセル" %}<option value="{{ status_option }}" {% if status_option == product.status %}selected{% endif %}>{{ status_option }}</option>{% endif %}{% endfor %}</select></label>
+    <label>備考<input name="note" value="{{ product.note or '' }}"></label>
+    <button class="button" type="submit">更新</button>
+  </form>
+</section>
+{% endif %}
+
+{% if can_edit %}<section class="section-band">
+  <h2 class="compact-title">工程テンプレート</h2>
+  <form class="inline-form" method="post" action="/products/{{ product.id }}/template">
+    <label>テンプレート<select name="template_id" required><option value="">選択してください</option>{% for template in templates %}<option value="{{ template.id }}">{{ template.name }}</option>{% endfor %}</select></label>
+    <button class="button" {% if product.status in ('完了','キャンセル') %}disabled{% endif %}>工程を展開</button>
+  </form>
+  <p class="muted-text">未着手で実績のない工程のみ、安全に置き換えます。</p>
+</section>{% endif %}
+
+{% if can_edit %}<section class="section-band"><h2 class="compact-title">この工番に工程を追加</h2>{% if request.query_params.get('error') == 'duplicate_process' %}<div class="notice error">この工程は既に登録されています。</div>{% elif request.query_params.get('error') == 'process_required' %}<div class="notice error">工程を選択してください。</div>{% elif request.query_params.get('error') == 'process_delete_permission' %}<div class="notice error">工程を削除する権限がありません。</div>{% elif request.query_params.get('error') == 'process_has_records' %}<div class="notice error">この工程には実績があるため削除できません。</div>{% elif request.query_params.get('error') == 'process_has_schedule' %}<div class="notice error">この工程にはスケジュールがあるため削除できません。</div>{% elif request.query_params.get('error') == 'process_mismatch' %}<div class="notice error">選択した工程がこの工番に紐づいていません。</div>{% elif request.query_params.get('deleted') == 'process' %}<div class="notice success">工程を削除しました。</div>{% endif %}<form class="inline-form" method="post" action="/products/{{ product.id }}/processes"><label>工程<select name="process_master_id" id="process_master_id" required><option value="" selected disabled>工程を選択してください</option>{% for master in process_masters %}<option value="{{ master.id }}" data-process-no="{{ master.display_order }}">{{ master.name }}</option>{% endfor %}</select></label><label>予定時間（分）<input name="planned_minutes" type="number" min="0" value="0"></label><label>標準機械<select name="default_machine_id"><option value="">未設定</option>{% for machine in machines %}<option value="{{ machine.id }}">{{ machine.code }} {{ machine.name }}</option>{% endfor %}</select></label><button class="button">工程追加</button></form><p class="muted-text">工程番号は工程名に応じて自動設定されます。</p></section>{% endif %}
+
+{% if request.query_params.get('error') in ('process_edit_permission', 'process_edit_locked') or request.query_params.get('updated') == 'process' %}
+<section class="section-band">
+  {% if request.query_params.get('error') == 'process_edit_permission' %}
+  <div class="notice error">工程を編集する権限がありません。</div>
+  {% elif request.query_params.get('error') == 'process_edit_locked' %}
+  <div class="notice error">この工程には実績があるため、工程名・工程番号は変更できません。</div>
+  {% elif request.query_params.get('updated') == 'process' %}
+  <div class="notice success">工程を更新しました。</div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if request.query_params.get('error') in ('process_has_events', 'process_has_outsource', 'process_delete_failed') %}
+<section class="section-band">
+  {% if request.query_params.get('error') == 'process_has_events' %}
+  <div class="notice error">この工程にはイベントログがあるため削除できません。</div>
+  {% elif request.query_params.get('error') == 'process_has_outsource' %}
+  <div class="notice error">この工程には外注データがあるため削除できません。</div>
+  {% elif request.query_params.get('error') == 'process_delete_failed' %}
+  <div class="notice error">工程削除中にエラーが発生しました。関連データを確認してください。</div>
+  {% endif %}
+</section>
+{% endif %}
+
+
+{% if request.query_params.get('error') in ('product_delete_permission', 'product_has_records', 'product_has_events', 'product_has_logs', 'product_has_shipments', 'product_has_outsource', 'product_delete_failed', 'product_cancel_permission', 'product_cancel_reason_required', 'product_cancel_failed', 'delete_reason_required') or request.query_params.get('cancelled') == 'product' %}
+<section class="section-band">
+  {% if request.query_params.get('error') in ('delete_reason_required', 'product_cancel_reason_required') %}
+  <div class="notice error">理由を入力してください。</div>
+  {% elif request.query_params.get('error') in ('product_delete_permission', 'product_cancel_permission') %}
+  <div class="notice error">製品を操作する権限がありません。</div>
+  {% elif request.query_params.get('error') in ('product_delete_failed', 'product_cancel_failed') %}
+  <div class="notice error">製品操作中にエラーが発生しました。ログを確認してください。</div>
+  {% elif request.query_params.get('cancelled') == 'product' %}
+  <div class="notice success">製品を取消しました。工程・予定・実績・履歴は保持されています。</div>
+  {% else %}
+  <div class="notice error">この製品には履歴があるため削除ではなく取消を使用してください。</div>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="section-band">
+  <h2 class="compact-title">工程進捗</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>工程名</th>
+          <th>進捗区分</th>
+          <th>ステータス</th>
+          <th>予定時間</th>
+          <th>実績時間</th>
+          <th>使用機械</th>
+          <th>担当者</th>
+          <th>開始日時</th>
+          <th>完了日時</th>
+          {% if can_edit_process or can_delete_process %}<th>操作</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for process in processes %}
+        <tr id="process-{{ process.id }}">
+          <td><a href="{{ process.gantt_url }}">{{ process.process_no }} {{ process.name }}</a></td>
+          <td><span class="process-badge badge-{{ process.progress_stage_class }}">{{ process.progress_stage_label }}</span></td>
+          <td><span class="process-badge badge-{{ process.status_class }}">{{ process.status_label }}</span></td>
+          <td>{{ process.planned_minutes }}分</td>
+          <td>{{ process.actual_minutes }}分</td>
+          <td>{{ process.display_machine }}</td>
+          <td>{{ process.display_operator }}</td>
+          <td>{{ process.display_started_at }}</td>
+          <td>{{ process.display_completed_at }}</td>
+          {% if can_edit_process or can_delete_process %}<td class="process-actions-cell">
+            <div class="process-actions">
+            {% if can_edit_process %}
+            <details class="process-edit-panel">
+              <summary class="button secondary action-button-sm">編集</summary>
+              <form method="post" action="/products/{{ product.id }}/processes/{{ process.id }}/edit">
+                {% set identity_locked = process.has_actual or process.current_status != 'not_started' or process.progress_status == 'completed' %}
+                {% if identity_locked %}
+                <input type="hidden" name="process_master_id" value="{{ process.process_master_id }}">
+                <input type="hidden" name="process_no" value="{{ process.process_no }}">
+                <p class="muted-text">実績ありのため、工程名・工程番号は変更できません。</p>
+                <label>工程<select disabled><option>{{ process.name }}</option></select></label>
+                <label>工程番号<input type="number" value="{{ process.process_no }}" disabled></label>
+                {% else %}
+                <label>工程<select name="process_master_id" required>{% for master in process_masters %}<option value="{{ master.id }}" {% if master.id == process.process_master_id %}selected{% endif %}>{{ master.name }}</option>{% endfor %}</select></label>
+                <label>工程番号<input name="process_no" type="number" min="1" value="{{ process.process_no }}" required></label>
+                {% endif %}
+                <label>予定時間（分）<input name="planned_minutes" type="number" min="0" value="{{ process.planned_minutes or 0 }}"></label>
+                <label>標準機械<select name="default_machine_id"><option value="">未設定</option>{% for machine in machines %}<option value="{{ machine.id }}" {% if machine.id == process.default_machine_id %}selected{% endif %}>{{ machine.code }} {{ machine.name }}</option>{% endfor %}</select></label>
+                <label>備考<input name="note" value="{{ process.note or '' }}"></label>
+                <button class="button" type="submit">更新</button>
+              </form>
+            </details>
+            {% endif %}
+            {% if can_delete_process %}
+            <form method="post" action="/products/{{ product.id }}/processes/{{ process.id }}/delete" onsubmit="return confirm('この工程を削除しますか？この操作は元に戻せません。');"><button class="button danger action-button-sm" type="submit">削除</button></form>
+            {% endif %}
+            </div>
+          </td>{% endif %}
+        </tr>
+        {% endfor %}
+        <tr class="deadline-row">
+          <td>納期</td>
+          <td colspan="2"><strong>{{ product.due_date or "-" }}</strong></td>
+          <td colspan="6">材料入り日 {{ product.material_arrival_date or "未設定" }}</td>
+          {% if can_edit_process or can_delete_process %}<td>-</td>{% endif %}
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: machine-mes-demo
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: ENV
+        value: demo
+      - key: DEMO_MODE
+        value: "true"
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: ADMIN_USER
+        value: demo
+      - key: ADMIN_PASSWORD
+        value: demo1234
+

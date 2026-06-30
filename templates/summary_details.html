@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title">
+    <div>
+      <h1>{{ title }}</h1>
+      <p class="muted-text">{{ start_date or "未指定" }} 〜 {{ end_date or "未指定" }}</p>
+    </div>
+    <div class="row-actions">
+      <a class="button secondary" href="/summary?{{ query }}">集計へ戻る</a>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>工番</th><th>品名</th><th>工程名</th><th>機械</th><th>作業者</th><th>開始日時</th><th>終了日時</th><th>実績時間</th><th>区分</th><th>ステータス</th></tr></thead>
+      <tbody>
+        {% for record in records %}
+        <tr>
+          <td>{{ record.product_no }}</td>
+          <td>{{ record.product_name }}</td>
+          <td>{{ record.process_no }} {{ record.process_name }}</td>
+          <td>{{ record.machine_code }} {{ record.machine_name }}</td>
+          <td>{{ record.operator_name }}</td>
+          <td>{{ record.start_at }}</td>
+          <td>{{ record.end_at }}</td>
+          <td>{{ record.duration_minutes }}分</td>
+          <td>{{ '段取り' if record.work_phase == 'setup' else '加工' }}</td>
+          <td>{{ record.status }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10">該当する実績はありません。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

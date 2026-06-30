@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title">
+    <div><h1>停止明細</h1><p class="muted-text">{{ start_date }} 〜 {{ end_date }}</p></div>
+    <div class="row-actions">
+      <a class="button" href="{{ csv_url }}">CSV出力</a>
+      <a class="button secondary" href="/records?{{ query }}">イベント実績へ戻る</a>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>区分</th><th>工番</th><th>品名</th><th>工程</th><th>機械</th><th>開始</th><th>再開</th><th>時間</th><th>理由</th><th>理由メモ</th><th>状態</th></tr></thead>
+      <tbody>
+        {% for item in stop_intervals %}
+        <tr><td>{{ item.interval_type }}</td><td>{{ item.product_no }}</td><td>{{ item.product_name }}</td><td>{{ item.process_name }}</td><td>{{ item.machine_name or '-' }}</td><td>{{ item.event_time }}</td><td>{{ item.resume_at or '-' }}</td><td>{{ item.stop_minutes }}分</td><td>{{ item.reason_name or '-' }}</td><td>{{ item.reason_text or '-' }}</td><td>{{ '継続中' if item.is_open else '再開済み' }}</td></tr>
+        {% else %}
+        <tr><td colspan="11">停止・中断実績はありません。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

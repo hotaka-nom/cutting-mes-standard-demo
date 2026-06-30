@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <h1>出荷管理</h1>
+  <p class="muted-text">出荷完了は総務・管理者・社長・管理者のみ処理できます。</p>
+  {% if request.query_params.get('error') %}<p class="notice error">権限または対象工番を確認してください。</p>{% endif %}
+</section>
+
+<section class="section-band">
+  <h2 class="compact-title">出荷待ち</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>客先</th><th>工番</th><th>品名</th><th>納期</th><th>工程</th><th>出荷処理</th></tr></thead>
+      <tbody>
+        {% for item in waiting %}
+        <tr><td>{{ item.customer or '-' }}</td><td>{{ item.product_no }}</td><td>{{ item.name }}</td><td>{{ item.due_date or '-' }}</td><td>{{ item.process_name }}</td><td>{% if user and user.role in ['office','manager','admin','president'] %}<form class="inline-row" method="post" action="/shipments/{{ item.id }}"><input type="date" name="shipped_date" required><input name="note" placeholder="備考"><button class="button">出荷完了</button></form>{% else %}-{% endif %}</td></tr>
+        {% else %}
+        <tr><td colspan="6">出荷待ちはありません。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="section-band">
+  <div class="section-title">
+    <div>
+      <h2 class="compact-title">出荷履歴</h2>
+      <p class="muted-text">検索結果 {{ shipped_count }} 件</p>
+    </div>
+  </div>
+  <form class="report-filter" method="get" action="/shipments">
+    <label>客先<input name="customer" value="{{ search.customer }}" placeholder="客先の一部"></label>
+    <label>工番<input name="product_no" value="{{ search.product_no }}" placeholder="工番の一部"></label>
+    <label>品名<input name="product_name" value="{{ search.product_name }}" placeholder="品名の一部"></label>
+    <label>出荷日開始<input type="date" name="shipped_start" value="{{ search.shipped_start }}"></label>
+    <label>出荷日終了<input type="date" name="shipped_end" value="{{ search.shipped_end }}"></label>
+    <label>ステータス
+      <select name="status">
+        <option value="">すべて</option>
+        {% for value in ['進行中','完了','保留','キャンセル'] %}
+        <option value="{{ value }}" {% if search.status == value %}selected{% endif %}>{{ value }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>備考<input name="note" value="{{ search.note }}" placeholder="備考の一部"></label>
+    <button class="button">検索</button>
+    <a class="button secondary" href="/shipments">クリア</a>
+  </form>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>客先</th><th>工番</th><th>品名</th><th>出荷日</th><th>数量</th><th>ステータス</th><th>出荷先</th><th>備考</th><th>操作</th></tr></thead>
+      <tbody>
+        {% for item in shipped %}
+        <tr>
+          <td>{{ item.customer or '-' }}</td>
+          <td>{{ item.product_no }}</td>
+          <td>{{ item.product_name }}</td>
+          <td>{{ item.shipped_date }}</td>
+          <td>{{ item.quantity }}</td>
+          <td><span class="process-badge">{{ item.status }}</span></td>
+          <td>-</td>
+          <td>{{ item.note or '-' }}</td>
+          <td>{{ item.username or '-' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9">該当する出荷履歴はありません。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title"><h1>工番一覧</h1></div>
+  {% if request.query_params.get("error") == "duplicate_product" %}
+  <div class="notice error">同じ客先・工番・品名の製品が既に登録されています。</div>
+  {% endif %}
+  {% if request.query_params.get("error") == "product_missing" %}
+  <div class="notice error">削除対象の工番が見つかりません。</div>
+  {% endif %}
+  {% if request.query_params.get("error") in ["product_edit_permission", "product_edit_invalid", "product_edit_failed"] %}
+  <div class="notice error">製品情報を更新できませんでした。権限、数量、入力内容を確認してください。</div>
+  {% endif %}
+  {% if request.query_params.get("updated") == "product" %}
+  <div class="notice success">製品情報を更新しました。</div>
+  {% endif %}
+  <form class="search-form" method="get" action="/products">
+    <label>客先名<input name="customer" value="{{ search.customer }}"></label>
+    <label>工番<input name="product_no" value="{{ search.product_no }}"></label>
+    <label>品名<input name="name" value="{{ search.name }}"></label>
+    <label>納期<input name="due_date" type="date" value="{{ search.due_date }}"></label>
+    <label>ステータス
+      <select name="status_filter">
+        {% for value, label in status_filters %}
+        <option value="{{ value }}" {% if search.status_filter == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>開始日<input name="start_date" type="date" value="{{ search.start_date }}"></label>
+    <label>終了日<input name="end_date" type="date" value="{{ search.end_date }}"></label>
+    <button class="button" type="submit">工番検索</button>
+  </form>
+</section>
+
+{% if can_edit %}<section class="section-band">
+  <h2 class="compact-title">工番新規登録</h2>
+  <form class="inline-form" method="post" action="/products">
+    <label>客先名<input name="customer"></label>
+    <label>工番<input name="product_no" required></label>
+    <label>品名<input name="name" required></label>
+    <label>数量<input name="quantity" type="number" min="1" value="1"></label>
+    <label>材料入り日<input name="material_arrival_date" type="date"></label>
+    <label>納期<input name="due_date" type="date"></label>
+    <label>備考<input name="note"></label>
+    <button class="button">登録</button>
+  </form>
+</section>{% endif %}
+
+<section class="section-band">
+  <h2 class="compact-title">工番進捗</h2>
+  <div class="table-wrap products-table-wrap">
+    <table class="products-progress-table">
+      <thead>
+        <tr>
+          <th>客先名</th>
+          <th>工番</th>
+          <th>品名</th>
+          <th>数量</th>
+          <th>材料入り日</th>
+          <th>納期</th>
+          <th>ステータス</th>
+          <th>進捗率</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for product in products %}
+        <tr>
+          <td>{{ product.customer or "-" }}</td>
+          <td>{{ product.product_no }}</td>
+          <td>{{ product.name }}</td>
+          <td>{{ product.quantity }}</td>
+          <td>{{ product.material_arrival_date or "-" }}</td>
+          <td>{{ product.due_date or "-" }}</td>
+          <td><span class="process-badge badge-{{ product.status_class }}">{{ product.status_label }}</span></td>
+          <td>
+            <div class="progress-cell">
+              <strong>{{ product.progress_rate }}%</strong>
+              <span class="progress-bar"><span style="width: {{ product.progress_rate }}%"></span></span>
+            </div>
+          </td>
+          <td class="product-actions-cell">
+            <div class="row-actions product-actions">
+              <a class="button secondary action-button-sm" href="/products/{{ product.id }}">詳細</a>
+              {% if can_edit and product.status != "完了" %}
+              <form method="post" action="/products/{{ product.id }}/status">
+                <input type="hidden" name="status" value="完了">
+                <button class="button secondary action-button-sm" type="submit">完了</button>
+              </form>
+              {% endif %}
+              {% if can_edit and product.status != "保留" and product.status != "完了" and product.status != "キャンセル" %}
+              <form method="post" action="/products/{{ product.id }}/status">
+                <input type="hidden" name="status" value="保留">
+                <button class="button secondary action-button-sm" type="submit">保留</button>
+              </form>
+              {% endif %}
+              {% if can_edit and (product.status == "完了" or product.status == "保留" or product.status == "キャンセル") %}
+              <form method="post" action="/products/{{ product.id }}/status">
+                <input type="hidden" name="status" value="進行中">
+                <button class="button secondary action-button-sm" type="submit">管理者再開</button>
+              </form>
+              {% endif %}
+              {% if can_quick_edit_product %}
+              <details class="process-edit-panel">
+                <summary class="button secondary action-button-sm">編集</summary>
+                <form class="inline-form" method="post" action="/products/{{ product.id }}/quick-edit">
+                  <input type="hidden" name="return_to" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+                  <p class="muted-text">{{ product.customer or '-' }} / {{ product.product_no }} / {{ product.name }}</p>
+                  <label>材料入り日<input type="date" name="material_arrival_date" value="{{ product.material_arrival_date or '' }}"></label>
+                  <label>納期<input type="date" name="due_date" value="{{ product.due_date or '' }}"></label>
+                  <label>数量<input type="number" name="quantity" min="1" value="{{ product.quantity or 1 }}" required></label>
+                  <button class="button action-button-sm" type="submit">保存</button>
+                </form>
+              </details>
+              {% endif %}
+              {% if can_delete_product and product.can_delete_normally and product.status != "キャンセル" %}
+              <form method="post" action="/products/{{ product.id }}/delete" onsubmit="return confirm('この工番・品名を削除しますか？実績があるデータは削除できません。');">
+                <input type="hidden" name="delete_reason" value="一覧画面から削除">
+                <button class="button danger action-button-sm" type="submit">削除</button>
+              </form>
+              {% elif can_delete_product and product.can_cancel_product and product.status != "キャンセル" %}
+              <details class="process-edit-panel">
+                <summary class="button danger action-button-sm">取消</summary>
+                <form method="post" action="/products/{{ product.id }}/cancel" onsubmit="return confirm('この製品を取消します。工程・予定・実績・履歴は削除されません。よろしいですか？');">
+                  <label>取消理由
+                    <select name="cancel_reason" required>
+                      <option value="">選択してください</option>
+                      <option value="誤登録">誤登録</option>
+                      <option value="受注取消">受注取消</option>
+                      <option value="客先都合">客先都合</option>
+                      <option value="工程変更">工程変更</option>
+                      <option value="テストデータ">テストデータ</option>
+                      <option value="その他">その他</option>
+                    </select>
+                  </label>
+                  <label>補足<input name="cancel_note"></label>
+                  <button class="button danger action-button-sm" type="submit">取消する</button>
+                </form>
+              </details>
+              {% endif %}
+              
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

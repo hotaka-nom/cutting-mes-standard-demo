@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block content %}
+{% macro process_breakdown(lines, kind) %}
+  <div class="stacked-cell">
+    {% for line in lines if line[kind] %}
+    <span>{{ line.process }}：{{ line[kind] }}分</span>
+    {% else %}
+    <span>0分</span>
+    {% endfor %}
+  </div>
+{% endmacro %}
+{% macro performance_table(title, items) %}
+<section class="section-band">
+  <h2 class="compact-title">{{ title }}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>客先</th>
+          <th>工番</th>
+          <th>品名</th>
+          <th>工程別段取り時間</th>
+          <th>工程別加工時間</th>
+          <th>停止＋中断</th>
+          <th>実績合計</th>
+          <th>目標</th>
+          <th>差異</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td>{{ item.customer }}</td>
+          <td>{{ item.product_no }}</td>
+          <td>{{ item.product_name }}</td>
+          <td>{{ process_breakdown(item.process_breakdown, "setup") }}</td>
+          <td>{{ process_breakdown(item.process_breakdown, "run") }}</td>
+          <td>{{ item.stop_pause }}分</td>
+          <td>{{ item.actual }}分</td>
+          <td>{{ item.target }}分</td>
+          <td class="{% if item.diff > 0 %}over{% else %}under{% endif %}">{{ item.diff }}分</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9">該当する実績はありません。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endmacro %}
+{% macro simple_summary_table(title, items) %}
+<section class="section-band">
+  <h2 class="compact-title">{{ title }}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>名称</th><th>段取り分</th><th>加工分</th><th>実績合計分</th><th>目標分</th><th>差異分</th></tr></thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td>{{ item.name }}</td>
+          <td>{{ item.setup }}</td>
+          <td>{{ item.run }}</td>
+          <td>{{ item.actual }}</td>
+          <td>{{ item.target }}</td>
+          <td class="{% if item.diff > 0 %}over{% else %}under{% endif %}">{{ item.diff }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6">該当する実績はありません。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endmacro %}
+
+<div class="section-title">
+  <div>
+    <h1>実績時間集計</h1>
+    <p class="muted-text">{{ start_date or "未指定" }} 〜 {{ end_date or "未指定" }}</p>
+  </div>
+</div>
+
+<section class="section-band">
+  <form class="report-filter" method="get" action="/summary">
+    <label>工番<input name="product_no" value="{{ product_no }}" placeholder="工番の一部"></label>
+    <label>品名<input name="product_name" value="{{ product_name }}" placeholder="品名の一部"></label>
+    <label>開始日<input name="start_date" type="date" value="{{ start_date }}"></label>
+    <label>終了日<input name="end_date" type="date" value="{{ end_date }}"></label>
+    <button class="button" type="submit">検索</button>
+    <a class="button secondary" href="/summary">クリア</a>
+  </form>
+  <div class="report-action-panel">
+    <div class="report-action-group">
+      <span class="report-action-title">CSV・詳細</span>
+      <div class="report-action-buttons">
+        <a class="button" href="/summary.csv?{{ query }}">CSV出力</a>
+        <a class="button secondary" href="/summary/details?{{ query }}">実績一覧</a>
+      </div>
+    </div>
+    <div class="report-action-group">
+      <span class="report-action-title">分析</span>
+      <div class="report-action-buttons">
+        <a class="button secondary" href="/summary/by-machine?{{ query }}">機械別</a>
+        <a class="button secondary" href="/summary/by-worker?{{ query }}">作業者別</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+{{ performance_table("品名別", by_product_name) }}
+{{ performance_table("工番別", by_product) }}
+{{ simple_summary_table("工程別", by_process) }}
+{% endblock %}

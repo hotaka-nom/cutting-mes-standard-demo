@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title"><h1>工程登録</h1></div>
+  {% if request.query_params.get("error") == "product_locked" %}
+  <div class="notice error">完了・保留・キャンセルの工番には新規工程を登録できません。工番一覧から再開してください。</div>
+  {% endif %}
+  <form class="inline-form" method="post" action="/processes">
+    <label>工番
+      <select name="product_id" required>
+        {% for product in products %}
+        <option value="{{ product.id }}">{{ product.product_no }} {{ product.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>工程番号<input name="process_no" type="number" required value="10"></label>
+    <label>工程名
+      <select name="process_master_id" required>
+        {% for master in process_masters %}
+        <option value="{{ master.id }}">{{ master.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>標準機械
+      <select name="default_machine_id">
+        <option value="">未設定</option>
+        {% for machine in machines %}
+        <option value="{{ machine.id }}">{{ machine.code }} {{ machine.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>予定時間（分）<input name="planned_minutes" type="number" min="0" value="0"></label>
+    <button class="button">登録</button>
+  </form>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>工番</th><th>工程番号</th><th>工程名</th><th>標準機械</th><th>予定時間（分）</th></tr></thead>
+      <tbody>
+        {% for process in processes %}
+        <tr>
+          <td>{{ process.product_no }} {{ process.product_name }}</td>
+          <td>{{ process.process_no }}</td>
+          <td>{{ process.name }}</td>
+          <td>{{ process.machine_code or "-" }}</td>
+          <td>{{ process.planned_minutes }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

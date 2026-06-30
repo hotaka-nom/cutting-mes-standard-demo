@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="stylesheet" href="/static/styles.css">
+  <title>QR読取</title>
+</head>
+<body class="mobile-body">
+  <main class="mobile-shell">
+    <div class="section-title">
+      <div><h1>QR読取</h1><p class="muted-text">{{ user.display_name|display_name }}でログイン中</p></div>
+      <a class="button secondary" href="/mobile">戻る</a>
+    </div>
+
+    <div id="qr-reader" class="camera-box">
+      <video id="qr-video" playsinline autoplay muted></video>
+      <canvas id="qr-canvas" hidden></canvas>
+    </div>
+    <p id="camera-message" class="notice">カメラの準備中です。</p>
+    <button type="button" class="mobile-action secondary" id="start-camera">背面カメラで読み取る</button>
+
+    <label class="mobile-file-action">
+      写真からQRを読み取る
+      <input id="qr-file" type="file" accept="image/*" capture="environment">
+    </label>
+
+    <details class="qr-debug" open>
+      <summary>カメラ診断情報</summary>
+      <pre id="camera-debug"></pre>
+    </details>
+
+    <form class="mobile-form" method="post" action="/mobile/scan">
+      <label>製品QR値 / 工番<input id="product-code" name="product_code" placeholder="PRODUCT:1 または 工番"></label>
+      <label>機械QR値 / 機械コード<input id="machine-code" name="machine_code" placeholder="MACHINE:1 または 機械コード"></label>
+      <button class="mobile-action primary">手入力で進む</button>
+    </form>
+    <details>
+      <summary>選択して進む</summary>
+      <form class="mobile-form" method="post" action="/mobile/scan">
+        <label>製品（客先 / 工番 / 品名）<select name="product_id" required>{% for product in products %}<option value="{{ product.id }}">{{ product.customer or '-' }} / {{ product.product_no }} / {{ product.name }}</option>{% endfor %}</select></label>
+        <label>機械<select name="machine_id" required>{% for machine in machines %}<option value="{{ machine.id }}">{{ machine.code }} / {{ machine.name }}</option>{% endfor %}</select></label>
+        <button class="mobile-action primary">選択して進む</button>
+      </form>
+    </details>
+  </main>
+  <script>
+    const msg = document.getElementById('camera-message');
+    const button = document.getElementById('start-camera');
+    const fileInput = document.getElementById('qr-file');
+    const video = document.getElementById('qr-video');
+    const canvas = document.getElementById('qr-canvas');
+    const debugBox = document.getElementById('camera-debug');
+    const productInput = document.getElementById('product-code');
+    const machineInput = document.getElementById('machine-code');
+
+    let stream = null;
+    let scanTimer = null;
+    let jsQrLoading = null;
+    let lastError = null;
+
+    video.setAttribute('playsinline', '');
+    video.setAttribute('autoplay', '');
+    video.setAttribute('muted', '');
+    video.playsInline = true;
+    video.autoplay = true;
+    video.muted = true;
+
+    function mediaSupport() {
+      return {
+        protocol: location.protocol,
+        isSecureContext: window.isSecureContext,
+        hasMediaDevices: !!navigator.mediaDevices,
+        hasGetUserMedia: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+        userAgent: navigator.userAgent,
+        errorName: lastError ? (lastError.name || '') : '',
+        errorMessage: lastError ? (lastError.message || String(lastError)) : '',
+      };
+    }
+
+    function updateDebug() {
+      const info = mediaSupport();
+      debugBox.textContent = [
+        `location.protocol: ${info.protocol}`,
+        `window.isSecureContext: ${info.isSecureContext}`,
+        `navigator.mediaDevices: ${info.hasMediaDevices}`,
+        `navigator.mediaDevices.getUserMedia: ${info.hasGetUserMedia}`,
+        `userAgent: ${info.userAgent}`,
+        `last error.name: ${info.errorName || '-'}`,
+        `last error.message: ${info.errorMessage || '-'}`,
+      ].join('\n');
+    }
+
+    function cameraErrorMessage(error) {
+      const name = error && error.name ? error.name : '';
+      if (name === 'NotAllowedError' || name === 'SecurityError') {
+        return 'カメラ権限が拒否されています。iPhoneの設定でSafariのカメラを許可してください。';
+      }
+      if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        return 'カメラが見つかりません。端末のカメラ設定を確認してください。';
+      }
+      if (name === 'NotReadableError' || name === 'TrackStartError') {
+        return '他のアプリがカメラを使用中の可能性があります。カメラを使うアプリを閉じてから再試行してください。';
+      }
+      if (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError') {
+        return '指定した背面カメラ条件で起動できません。カメラ設定を緩めて再試行します。';
+      }
+      if (name === 'TypeError') {
+        return 'HTTPSまたはsecure contextの問題でカメラAPIを利用できない可能性があります。';
+      }
+      return 'カメラを起動できません。HTTPS接続とSafariのカメラ権限を確認してください。';
+    }
+
+    function setStatus(text, isError = false) {
+      msg.textContent = text;
+      msg.classList.toggle('error', isError);
+      updateDebug();
+    }
+
+    function loadJsQr() {
+      if (window.jsQR) return Promise.resolve();
+      if (jsQrLoading) return jsQrLoading;
+      jsQrLoading = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
+        script.onload = resolve;
+        script.onerror = () => reject(new Error('jsQRライブラリを読み込めませんでした'));
+        document.head.appendChild(script);
+      });
+      return jsQrLoading;
+    }
+
+    async function createBarcodeDetector() {
+      if (!('BarcodeDetector' in window)) return null;
+      try {
+        const formats = await BarcodeDetector.getSupportedFormats();
+        if (!formats.includes('qr_code')) return null;
+        return new BarcodeDetector({ formats: ['qr_code'] });
+      } catch (error) {
+        return null;
+      }
+    }
+
+    function applyQrText(text) {
+      if (!text) return;
+      if (text.startsWith('PRODUCT:')) {
+        productInput.value = text;
+      } else if (text.startsWith('MACHINE:')) {
+        machineInput.value = text;
+      } else if (!productInput.value) {
+        productInput.value = text;
+      } else if (!machineInput.value) {
+        machineInput.value = text;
+      }
+      setStatus(`読み取りました: ${text}`);
+      stopCamera();
+    }
+
+    async function detectWithCanvas(source) {
+      const width = source.videoWidth || source.naturalWidth || source.width;
+      const height = source.videoHeight || source.naturalHeight || source.height;
+      if (!width || !height) return null;
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(source, 0, 0, width, height);
+      const imageData = ctx.getImageData(0, 0, width, height);
+      await loadJsQr();
+      const result = window.jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: 'dontInvert' });
+      return result ? result.data : null;
+    }
+
+    async function scanVideo(detector) {
+      if (!stream) return;
+      try {
+        let text = null;
+        if (detector) {
+          const results = await detector.detect(video);
+          if (results.length > 0) text = results[0].rawValue;
+        } else {
+          text = await detectWithCanvas(video);
+        }
+        if (text) {
+          applyQrText(text);
+          return;
+        }
+      } catch (error) {
+        lastError = error;
+        updateDebug();
+      }
+      scanTimer = window.setTimeout(() => scanVideo(detector), 250);
+    }
+
+    async function startCamera() {
+      lastError = null;
+      updateDebug();
+      if (!window.isSecureContext) {
+        throw new TypeError('iPhoneでカメラを使用するにはHTTPS接続が必要です');
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new TypeError('navigator.mediaDevices.getUserMedia が利用できません');
+      }
+
+      const constraints = {
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+        audio: false,
+      };
+
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
+      video.srcObject = stream;
+      await video.play();
+      const detector = await createBarcodeDetector();
+      if (!detector) await loadJsQr();
+      setStatus('カメラ起動中です。QRコードを枠内に映してください。');
+      await scanVideo(detector);
+    }
+
+    function stopCamera() {
+      if (scanTimer) window.clearTimeout(scanTimer);
+      scanTimer = null;
+      if (stream) {
+        stream.getTracks().forEach((track) => track.stop());
+      }
+      stream = null;
+      video.srcObject = null;
+      button.disabled = false;
+    }
+
+    async function decodeFile(file) {
+      if (!file) return;
+      lastError = null;
+      updateDebug();
+      try {
+        const image = document.createElement('img');
+        image.src = URL.createObjectURL(file);
+        await new Promise((resolve, reject) => {
+          image.onload = resolve;
+          image.onerror = reject;
+        });
+        const detector = await createBarcodeDetector();
+        let text = null;
+        if (detector) {
+          const results = await detector.detect(image);
+          if (results.length > 0) text = results[0].rawValue;
+        }
+        if (!text) text = await detectWithCanvas(image);
+        URL.revokeObjectURL(image.src);
+        if (text) {
+          applyQrText(text);
+        } else {
+          setStatus('写真からQRコードを読み取れませんでした。明るい場所でQRを大きく写して再試行してください。', true);
+        }
+      } catch (error) {
+        lastError = error;
+        setStatus(`写真からQRコードを読み取れませんでした。${error.name || ''} ${error.message || error}`, true);
+      }
+    }
+
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      setStatus('カメラを起動しています。Safariの確認が出たら許可してください。');
+      try {
+        await startCamera();
+      } catch (error) {
+        lastError = error;
+        stopCamera();
+        setStatus(`${cameraErrorMessage(error)} (${error.name || 'Error'}: ${error.message || error})`, true);
+      }
+    });
+
+    fileInput.addEventListener('change', () => decodeFile(fileInput.files[0]));
+
+    if (!window.isSecureContext) {
+      setStatus('現在HTTP接続のため、iPhoneのカメラ読み取りは利用できません。HTTPSで開くか、手入力または選択式で進んでください。', true);
+      button.disabled = true;
+      button.classList.add('disabled');
+    } else {
+      setStatus('背面カメラでQRコードを読み取れます。ボタンを押してカメラの利用を許可してください。');
+    }
+  </script>
+</body>
+</html>

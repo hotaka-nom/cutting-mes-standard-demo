@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band" data-schedule-readonly="{{ 'true' if readonly else 'false' }}">
+  <div class="section-title">
+    <div>
+      <h1>機械別スケジュール</h1>
+      <p class="muted-text">{{ schedule.period_label }}</p>
+    </div>
+    <div class="row-actions">
+      <a class="button" href="/schedules?view={{ schedule.view }}&target_date={{ schedule.base_date }}&start_hour={{ schedule.start_hour }}&machine_group={{ schedule.machine_group }}">機械別ガント</a>
+      <a class="button secondary" href="/gantt/jobs?view={{ schedule.view }}&target_date={{ schedule.base_date }}&start_hour={{ schedule.start_hour }}">工番別ガント</a>
+    </div>
+  </div>
+  {% if error == "overlap" %}
+  <div class="notice error">同じ機械で同じ時間帯に予定が重複しています。</div>
+  {% elif error == "invalid_time" %}
+  <div class="notice error">予定終了日時は予定開始日時より後にしてください。</div>
+  {% elif error == "product_locked" %}
+  <div class="notice error">完了・保留・キャンセルの工番は新規予定登録できません。工番一覧から再開してください。</div>
+  {% elif error == "process_mismatch" %}
+  <div class="notice error">選択した工程はこの品名に紐づいていません。</div>
+  {% elif error == "machine_mismatch" %}
+  <div class="notice error">選択した工程に対応していない機械です。</div>
+  {% elif error == "operator_mismatch" %}
+  <div class="notice error">選択した作業者は、この工程の作業者候補に登録されていません。</div>
+  {% elif error == "process_not_schedulable" %}
+  <div class="notice error">この工程は機械別ガントの登録対象外です。外注加工は外注管理で登録してください。</div>
+  {% endif %}
+  {% if readonly %}<div class="notice">閲覧専用モードです。予定の変更はできません。</div>{% else %}<div id="schedule-dnd-message" class="notice error hidden"></div>{% endif %}
+  <form class="report-filter" method="get" action="/schedules">
+    <label>表示
+      <select name="view">
+        <option value="6h" {% if schedule.view == "6h" %}selected{% endif %}>6時間表示</option>
+        <option value="12h" {% if schedule.view == "12h" %}selected{% endif %}>12時間表示</option>
+        <option value="day" {% if schedule.view == "day" %}selected{% endif %}>日表示</option>
+        <option value="week" {% if schedule.view == "week" %}selected{% endif %}>週表示</option>
+        <option value="month" {% if schedule.view == "month" %}selected{% endif %}>月表示</option>
+      </select>
+    </label>
+    <label>基準日
+      <input type="date" name="target_date" value="{{ schedule.base_date }}">
+    </label>
+    <label>開始時刻
+      <select name="start_hour">
+        {% for hour in range(0, 24) %}
+        <option value="{{ hour }}" {% if schedule.start_hour == hour %}selected{% endif %}>{{ "%02d:00"|format(hour) }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <input type="hidden" name="machine_group" value="{{ schedule.machine_group }}">
+    <button class="button" type="submit">表示</button>
+    <a class="button secondary" href="/schedules?view={{ schedule.view }}&target_date={{ schedule.nav.previous_date }}&start_hour={{ schedule.nav.previous_hour }}&machine_group={{ schedule.machine_group }}">前へ</a>
+    <a class="button secondary" href="/schedules?view={{ schedule.view }}&target_date={{ schedule.nav.today_date }}&start_hour={{ schedule.nav.today_hour }}&machine_group={{ schedule.machine_group }}">今日</a>
+    <a class="button secondary" href="/schedules?view={{ schedule.view }}&target_date={{ schedule.nav.next_date }}&start_hour={{ schedule.nav.next_hour }}&machine_group={{ schedule.machine_group }}">次へ</a>
+  </form>
+  <div class="gantt-view-actions">
+    {% for link in schedule.view_links %}
+    <a class="button {% if not link.active %}secondary{% endif %}" href="{{ link.url }}">{{ link.label }}</a>
+    {% endfor %}
+  </div>
+</section>
+
+{% if not readonly %}<section class="section-band">
+  <h2 class="compact-title">スケジュール登録</h2>
+  <form class="inline-form" method="post" action="/schedules">
+    <label>製品（客先 / 工番 / 品名）
+      <select name="product_id" id="schedule-product-id" required>
+        {% for product in schedule.products %}
+        <option value="{{ product.id }}">{{ product.customer or '-' }} / {{ product.product_no }} / {{ product.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>工程
+      <select name="process_id" id="schedule-process-id" required>
+        {% for process in schedule.processes %}
+        <option value="{{ process.id }}"
+                data-product-id="{{ process.product_id }}"
+                data-process-master-id="{{ process.process_master_id or '' }}"
+                data-status="{{ process.current_status }}"
+                data-process-no="{{ process.process_no or '' }}"
+                data-process-name="{{ process.name }}">{{ process.process_no }} {{ process.name }} / {{ process.current_status }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>使用機械
+      <select name="machine_id" id="schedule-machine-id" required>
+        {% for machine in schedule.machines %}
+        <option value="{{ machine.id }}" data-machine-code="{{ machine.code }}">{{ machine.code }} {{ machine.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <p id="schedule-machine-hint" class="form-hint hidden"></p>
+    <label>担当者
+      <select name="operator_id" id="schedule-operator-id">
+        <option value="">未設定</option>
+        {% for operator in schedule.operators %}
+        <option value="{{ operator.id }}" data-process-master-ids="{{ operator.linked_process_master_ids or '' }}">{{ operator.code }} {{ operator.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>予定開始日時<input type="datetime-local" name="planned_start_at" step="300" required></label>
+    <label>予定終了日時<input type="datetime-local" name="planned_end_at" step="300" required></label>
+    <label>備考<input name="note"></label>
+    <button class="button">登録</button>
+  </form>
+</section>{% endif %}
+
+<section class="section-band">
+  <div class="section-title">
+    <h2 class="compact-title">予定表</h2>
+    <div class="row-actions">
+      {% for key, group in schedule.machine_groups.items() %}
+      <a class="button {% if key != schedule.machine_group %}secondary{% endif %}" href="/schedules?view={{ schedule.view }}&target_date={{ schedule.base_date }}&start_hour={{ schedule.start_hour }}&machine_group={{ key }}">{{ group.label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="schedule-wrap">
+    <div class="gantt-shell gantt-machine" style="--timeline-min-width: {{ schedule.timeline.min_width }}px">
+      <div class="gantt-left-head">機械</div>
+      <div class="gantt-axis" data-timeline-start="{{ schedule.timeline.start }}" data-timeline-end="{{ schedule.timeline.end }}">
+        <div class="gantt-day-band">
+          {% for segment in schedule.timeline.day_headers %}
+          <span class="gantt-day-segment {% if segment.is_today %}is-today{% endif %}" style="left: {{ segment.left }}%; width: {{ segment.width }}%;">{{ segment.label }}</span>
+          {% endfor %}
+        </div>
+        <div class="gantt-time-band">
+          {% for tick in schedule.timeline.time_ticks %}
+          <span class="gantt-time-tick {% if tick.major %}is-major{% endif %}" style="left: {{ tick.left }}%;">{{ tick.label }}</span>
+          {% endfor %}
+        </div>
+        {% if schedule.timeline.now_left is not none %}
+        <span class="gantt-now-line gantt-now-axis" style="left: {{ schedule.timeline.now_left }}%;"><em>現在時刻 {{ schedule.timeline.now_label }}</em></span>
+        {% endif %}
+      </div>
+      {% for lane in schedule.lanes %}
+      <div class="gantt-row">
+        <div class="gantt-lane-label">
+          <strong>{{ lane.machine.code }}</strong>
+          <span>{{ lane.machine.name }}</span>
+          {% if lane.machine.category %}<small>{{ lane.machine.category }}</small>{% endif %}
+        </div>
+        <div class="gantt-lane-track"
+             data-machine-id="{{ lane.machine.id }}"
+             data-timeline-start="{{ schedule.timeline.start }}"
+             data-timeline-end="{{ schedule.timeline.end }}">
+          {% for line in schedule.timeline.grid_lines %}
+          <span class="gantt-grid-line {% if line.major %}is-major{% endif %}" style="left: {{ line.left }}%;"></span>
+          {% endfor %}
+          {% if schedule.timeline.now_left is not none %}
+          <span class="gantt-now-line" style="left: {{ schedule.timeline.now_left }}%;"></span>
+          {% endif %}
+          {% for item in lane.schedule_items %}
+          <a class="schedule-bar gantt-bar schedule-{{ item.status_class }} {% if item.is_highlight %}is-highlighted{% endif %}"
+             href="{{ item.product_url }}"
+             draggable="{{ 'false' if readonly else 'true' }}"
+             title="{{ item.tooltip }}"
+             data-schedule-id="{{ item.id }}"
+             data-machine-id="{{ item.machine_id }}"
+             data-duration-minutes="{{ item.planned_duration }}"
+             data-product-url="{{ item.product_url }}"
+             data-edit-url="/schedules/{{ item.id }}/edit"
+             style="left: {{ item.left_pct }}%; width: {{ item.width_pct }}%;">
+            <strong class="gantt-bar-job">{{ item.product_no }}</strong>
+            <span class="gantt-bar-product">{{ item.product_name }}</span>
+            <span class="gantt-bar-process">{{ item.process_label }}</span>
+            <small class="gantt-bar-time">{{ item.time_range_label }} / {{ item.operator_name or "-" }}</small>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="gantt-legend">
+    <span class="legend-chip schedule-in-progress">加工中 / 進行中</span>
+    <span class="legend-chip schedule-on-hold">段取り中 / 保留</span>
+    <span class="legend-chip schedule-completed">完了</span>
+    <span class="legend-chip schedule-not-started">待機</span>
+    <span class="legend-chip schedule-delayed">遅延</span>
+  </div>
+</section>
+
+<section class="section-band">
+  <h2 class="compact-title">予定一覧</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>機械名</th>
+          <th>日付</th>
+          <th>工番</th>
+          <th>品名</th>
+          <th>工程名</th>
+          <th>予定開始日時</th>
+          <th>予定終了日時</th>
+          <th>所要時間</th>
+          <th>担当者</th>
+          <th>ステータス</th>
+          <th>差異</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in schedule.rows %}
+        <tr>
+          <td>{{ item.machine_code }} {{ item.machine_name }}</td>
+          <td>{{ item.planned_start_at[:10] }}</td>
+          <td>{{ item.product_no }}</td>
+          <td>{{ item.product_name }}</td>
+          <td>{{ item.process_no }} {{ item.process_name }}</td>
+          <td>{{ item.planned_start_at }}</td>
+          <td>{{ item.planned_end_at }}</td>
+          <td>{{ item.planned_duration }}分</td>
+          <td>{{ item.operator_name or "-" }}</td>
+          <td><span class="process-badge badge-{{ item.status_class }}">{{ item.status_label }}</span></td>
+          <td>{{ item.variance_minutes }}</td>
+          <td>{% if not readonly %}<a class="button secondary" href="/schedules/{{ item.id }}/edit">編集</a>{% else %}-{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if not readonly %}<div id="schedule-context-menu" class="context-menu hidden">
+  <a data-action="edit" href="#">編集</a>
+  <button type="button" data-status="on_hold">保留</button>
+  <button type="button" data-status="completed">完了</button>
+</div>{% endif %}
+<div id="schedule-action-menu" class="context-menu hidden">
+  {% if not readonly %}<a data-action="schedule-edit" href="#">スケジュール編集</a>{% endif %}
+  <a data-action="product-detail" href="#">工番詳細を開く</a>
+</div>
+{% endblock %}

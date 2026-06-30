@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title">
+    <div><h1>{{ title }}</h1><p class="muted-text">{{ start_date }} 〜 {{ end_date }}</p></div>
+    <a class="button secondary" href="/records?{{ query }}">イベント実績へ戻る</a>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>日時</th><th>工番</th><th>品名</th><th>工程</th><th>イベント</th><th>作業区分</th><th>機械</th><th>作業者</th><th>中断理由</th><th>停止理由</th><th>良/不良</th><th>備考</th></tr></thead>
+      <tbody>
+        {% for log in logs %}
+        <tr><td>{{ log.event_time }}</td><td>{{ log.product_no }}</td><td>{{ log.product_name }}</td><td>{{ log.process_name }}</td><td>{{ log.event_type }}</td><td>{{ '段取り' if log.work_phase == 'setup' else '加工' }}</td><td>{{ log.machine_name or '-' }}</td><td>{{ log.operator_name or '-' }}</td><td>{{ log.pause_reason_name or log.pause_reason_text or '-' }}</td><td>{{ log.stop_reason_name or log.stop_reason_text or '-' }}</td><td>{{ log.good_qty or 0 }} / {{ log.defect_qty or 0 }}</td><td>{{ log.note or '-' }}</td></tr>
+        {% else %}
+        <tr><td colspan="12">該当するイベントはありません。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>製品別（工番別）ガントチャート確認用</title>
+  <style>
+    :root {
+      --text: #1f2933;
+      --muted: #66788a;
+      --line: #d8e0e8;
+      --bg: #f5f7fa;
+      --panel: #fff;
+      --primary: #2563eb;
+      --idle: #7b8794;
+      --progress: #2563eb;
+      --run: #1f9d55;
+      --hold: #f5c542;
+      --alarm: #d64545;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+      line-height: 1.5;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 20px;
+      background: #1f2933;
+      color: #fff;
+    }
+
+    header strong { font-size: 18px; }
+
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 14px;
+    }
+
+    nav a {
+      color: #dbeafe;
+      text-decoration: none;
+    }
+
+    main {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    section {
+      margin-bottom: 18px;
+      padding: 16px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+
+    .section-title {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 14px;
+    }
+
+    h1, h2, p { margin: 0; }
+    h1 { font-size: 24px; }
+    h2 { font-size: 18px; }
+    .muted { color: var(--muted); }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 36px;
+      padding: 0 12px;
+      border: 1px solid var(--primary);
+      border-radius: 6px;
+      background: var(--primary);
+      color: #fff;
+      text-decoration: none;
+      font-weight: 700;
+    }
+
+    .button.secondary {
+      background: #fff;
+      color: var(--primary);
+    }
+
+    .filters {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(130px, 1fr));
+      gap: 10px;
+      align-items: end;
+    }
+
+    label {
+      display: grid;
+      gap: 4px;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    input, select {
+      min-height: 36px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font: inherit;
+      background: #fff;
+      color: var(--text);
+    }
+
+    .gantt-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .gantt {
+      min-width: 1260px;
+      table-layout: fixed;
+    }
+
+    th, td {
+      border: 1px solid var(--line);
+      padding: 10px;
+      vertical-align: top;
+      background: #fff;
+    }
+
+    thead th {
+      background: #edf2f7;
+      text-align: left;
+      font-size: 13px;
+    }
+
+    .gantt th:first-child {
+      width: 220px;
+    }
+
+    .product-head {
+      display: grid;
+      gap: 4px;
+    }
+
+    .product-head strong { font-size: 16px; }
+    .product-head span { color: var(--muted); font-size: 13px; }
+
+    .day-cell {
+      display: grid;
+      gap: 8px;
+      min-height: 190px;
+    }
+
+    .bar {
+      display: grid;
+      gap: 4px;
+      min-height: 132px;
+      padding: 8px;
+      border-left: 5px solid var(--idle);
+      border-radius: 7px;
+      background: #f8fafc;
+      box-shadow: 0 1px 2px rgba(31, 41, 51, .08);
+    }
+
+    .bar.not-started { border-left-color: var(--idle); background: #f3f5f7; }
+    .bar.in-progress { border-left-color: var(--progress); background: #eef5ff; }
+    .bar.completed { border-left-color: var(--run); background: #ecfdf3; }
+    .bar.on-hold { border-left-color: var(--hold); background: #fff8df; }
+    .bar.delayed { border-left-color: var(--alarm); background: #fff1f1; }
+
+    .bar-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .flow-index {
+      display: inline-grid;
+      place-items: center;
+      flex: 0 0 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #27384a;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .bar strong,
+    .bar span,
+    .bar small {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .bar-product { font-weight: 700; }
+    .bar-meta { color: var(--muted); }
+    .bar-time { font-size: 12px; color: #243447; }
+    .bar small { color: var(--muted); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      min-height: 24px;
+      padding: 0 8px;
+      border-radius: 999px;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      background: var(--idle);
+    }
+
+    .badge.in-progress { background: var(--progress); }
+    .badge.completed { background: var(--run); }
+    .badge.on-hold { background: var(--hold); color: #1f2933; }
+
+    .list-table {
+      min-width: 1100px;
+    }
+
+    @media (max-width: 900px) {
+      header {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      main {
+        padding: 12px;
+      }
+
+      .section-title {
+        display: grid;
+      }
+
+      .filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>切削加工MES スタンダードプラン</strong>
+    <nav>
+      <a href="#">ダッシュボード</a>
+      <a href="#">機械別ガント</a>
+      <a href="#">製品別ガント</a>
+      <a href="#">実績集計</a>
+    </nav>
+  </header>
+
+  <main>
+    <section>
+      <div class="section-title">
+        <div>
+          <h1>製品別（工番別）ガントチャート</h1>
+          <p class="muted">2026-06-01 ～ 2026-06-07</p>
+        </div>
+        <div class="actions">
+          <a class="button secondary" href="#">機械別ガント</a>
+          <a class="button" href="#">製品別ガント</a>
+        </div>
+      </div>
+
+      <form class="filters">
+        <label>表示
+          <select>
+            <option>週表示</option>
+            <option>日表示</option>
+            <option>月表示</option>
+          </select>
+        </label>
+        <label>基準日<input type="date" value="2026-06-05"></label>
+        <label>客先名<input value=""></label>
+        <label>工番<input value="JOB-260001"></label>
+        <label>品名<input value=""></label>
+        <label>工程名<input value=""></label>
+        <label>使用機械
+          <select>
+            <option>すべて</option>
+          </select>
+        </label>
+        <label>ステータス
+          <select>
+            <option>進行中・保留の工番</option>
+          </select>
+        </label>
+      </form>
+    </section>
+
+    <section>
+      <h2>製品別工程予定</h2>
+      <div class="gantt-wrap">
+        <table class="gantt">
+          <thead>
+            <tr>
+              <th>工番 / 品名</th>
+              <th>06/01</th>
+              <th>06/02</th>
+              <th>06/03</th>
+              <th>06/04</th>
+              <th>06/05</th>
+              <th>06/06</th>
+              <th>06/07</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>
+                <div class="product-head">
+                  <strong>JOB-260001</strong>
+                  <span>サンプル工業A</span>
+                  <span>治具プレート</span>
+                  <span>納期 2026-06-20</span>
+                </div>
+              </th>
+              <td><div class="day-cell"></div></td>
+              <td><div class="day-cell"></div></td>
+              <td><div class="day-cell"></div></td>
+              <td>
+                <div class="day-cell">
+                  <article class="bar not-started" title="品名: 治具プレート&#10;工番: JOB-260001&#10;工程: 10 荒加工&#10;機械: 10パレ&#10;開始予定: 2026/06/04 13:09&#10;終了予定: 2026/06/04 17:09">
+                    <span class="bar-header"><span class="flow-index">1</span><strong>10 荒加工</strong></span>
+                    <span class="bar-product">治具プレート</span>
+                    <span class="bar-meta">JOB-260001 / 10パレ</span>
+                    <span class="bar-time">開始 2026/06/04 13:09</span>
+                    <span class="bar-time">終了 2026/06/04 17:09</span>
+                    <small>240分 / 担当未設定 / 未着手</small>
+                  </article>
+                  <article class="bar not-started" title="品名: 治具プレート&#10;工番: JOB-260001&#10;工程: 20 研磨&#10;機械: 研磨機G-04&#10;開始予定: 2026/06/04 18:09&#10;終了予定: 2026/06/04 19:10">
+                    <span class="bar-header"><span class="flow-index">2</span><strong>20 研磨</strong></span>
+                    <span class="bar-product">治具プレート</span>
+                    <span class="bar-meta">JOB-260001 / 研磨機G-04</span>
+                    <span class="bar-time">開始 2026/06/04 18:09</span>
+                    <span class="bar-time">終了 2026/06/04 19:10</span>
+                    <small>61分 / 担当未設定 / 未着手</small>
+                  </article>
+                </div>
+              </td>
+              <td>
+                <div class="day-cell">
+                  <article class="bar not-started" title="品名: 治具プレート&#10;工番: JOB-260001&#10;工程: 30 仕上げ加工&#10;機械: MB&#10;開始予定: 2026/06/05 08:15&#10;終了予定: 2026/06/05 10:10">
+                    <span class="bar-header"><span class="flow-index">3</span><strong>30 仕上げ加工</strong></span>
+                    <span class="bar-product">治具プレート</span>
+                    <span class="bar-meta">JOB-260001 / MB</span>
+                    <span class="bar-time">開始 2026/06/05 08:15</span>
+                    <span class="bar-time">終了 2026/06/05 10:10</span>
+                    <small>115分 / 担当未設定 / 未着手</small>
+                  </article>
+                </div>
+              </td>
+              <td><div class="day-cell"></div></td>
+              <td><div class="day-cell"></div></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>予定一覧</h2>
+      <div class="gantt-wrap">
+        <table class="list-table">
+          <thead>
+            <tr>
+              <th>客先名</th>
+              <th>工番</th>
+              <th>品名</th>
+              <th>工程名</th>
+              <th>使用機械</th>
+              <th>担当者</th>
+              <th>開始予定日時</th>
+              <th>終了予定日時</th>
+              <th>ステータス</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>サンプル工業A</td>
+              <td>JOB-260001</td>
+              <td>治具プレート</td>
+              <td>10 荒加工</td>
+              <td>10パレ</td>
+              <td>-</td>
+              <td>2026/06/04 13:09</td>
+              <td>2026/06/04 17:09</td>
+              <td><span class="badge">未着手</span></td>
+            </tr>
+            <tr>
+              <td>サンプル工業A</td>
+              <td>JOB-260001</td>
+              <td>治具プレート</td>
+              <td>20 研磨</td>
+              <td>研磨機G-04</td>
+              <td>-</td>
+              <td>2026/06/04 18:09</td>
+              <td>2026/06/04 19:10</td>
+              <td><span class="badge">未着手</span></td>
+            </tr>
+            <tr>
+              <td>サンプル工業A</td>
+              <td>JOB-260001</td>
+              <td>治具プレート</td>
+              <td>30 仕上げ加工</td>
+              <td>MB</td>
+              <td>-</td>
+              <td>2026/06/05 08:15</td>
+              <td>2026/06/05 10:10</td>
+              <td><span class="badge">未着手</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

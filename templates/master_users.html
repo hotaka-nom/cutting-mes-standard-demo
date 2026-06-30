@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title">
+    <div>
+      <h1>ユーザーマスタ</h1>
+      <p class="muted-text">ユーザー登録・編集・退職処理を行います。退職者はログイン不可になり、作業者候補にも表示されません。</p>
+    </div>
+  </div>
+  {% if request.query_params.get("error") %}
+  <div class="notice error">
+    {% if request.query_params.get("error") == "last_system_admin" %}最後の system_admin は退職・権限変更できません。
+    {% elif request.query_params.get("error") == "self_retire" %}自分自身は退職処理できません。
+    {% elif request.query_params.get("error") == "self_admin_remove" %}自分自身の管理権限を外すことはできません。
+    {% elif request.query_params.get("error") == "retire_reason_required" %}退職理由を入力してください。
+    {% elif request.query_params.get("error") == "duplicate" %}社員番号またはログインIDが重複しています。
+    {% else %}処理できませんでした。入力内容と権限を確認してください。
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if request.query_params.get("retired") %}
+  <div class="notice success">退職処理を行いました。過去の実績・イベント履歴は残ります。</div>
+  {% endif %}
+</section>
+
+<section class="section-band">
+  <h2 class="compact-title">ユーザー追加</h2>
+  <form class="inline-form" method="post" action="/masters/users">
+    <label>社員番号 / login_id<input name="employee_no" pattern="[0-9A-Za-z_-]+" required></label>
+    <label>氏名<input name="username" required></label>
+    <label>初期パスワード<input type="password" name="password" required></label>
+    <label>ロール
+      <select name="role">
+        {% for role in roles %}
+        <option value="{{ role.role_key }}">{{ role.role_name }}（{{ role.role_key }}）</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>作業者<select name="operator_id"><option value="">未設定</option>{% for operator in operators %}<option value="{{ operator.id }}">{{ operator.code }} {{ operator.name|display_name }}</option>{% endfor %}</select></label>
+    <label class="checkbox-line"><input type="checkbox" name="is_operator" value="1" checked> 作業者候補</label>
+    <button class="button">追加</button>
+  </form>
+</section>
+
+<section class="section-band">
+  <div class="section-title">
+    <h2 class="compact-title">ユーザー一覧</h2>
+    <form class="inline-form" method="get" action="/masters/users">
+      <label>表示
+        <select name="status_filter">
+          <option value="active" {% if status_filter == "active" %}selected{% endif %}>現役のみ</option>
+          <option value="retired" {% if status_filter == "retired" %}selected{% endif %}>退職者のみ</option>
+          <option value="all" {% if status_filter == "all" %}selected{% endif %}>全件</option>
+        </select>
+      </label>
+      <button class="button secondary">切替</button>
+    </form>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>login_id</th><th>氏名</th><th>ロール</th><th>作業者</th><th>作業者候補</th><th>状態</th><th>退職日</th><th>操作</th></tr></thead>
+      <tbody>
+        {% for item in users %}
+        <tr>
+          <td>{{ item.login_id or item.employee_no or '-' }}</td>
+          <td>{{ (item.display_name or item.username)|display_name }}</td>
+          <td>{{ item.role_name or item.role }}</td>
+          <td>{{ item.operator_name|display_name or '-' }}</td>
+          <td>{{ 'ON' if item.is_operator else '-' }}</td>
+          <td>{{ '現役' if item.is_active else '退職' }}</td>
+          <td>{{ item.deleted_at or '-' }}</td>
+          <td>
+            <div class="row-actions">
+              {% if item.is_active %}
+              <details class="process-edit-panel">
+                <summary class="button secondary">編集</summary>
+                <form class="inline-form" method="post" action="/masters/users/{{ item.id }}">
+                  <label>login_id<input name="login_id" value="{{ item.login_id or item.employee_no or '' }}" required></label>
+                  <label>表示名<input name="display_name" value="{{ item.display_name or item.username }}" required></label>
+                  <label>ロール
+                    <select name="role">
+                      {% for role in roles %}
+                      <option value="{{ role.role_key }}" {% if role.role_key == item.role %}selected{% endif %}>{{ role.role_name }}（{{ role.role_key }}）</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>作業者
+                    <select name="operator_id">
+                      <option value="">未設定</option>
+                      {% for operator in operators %}
+                      <option value="{{ operator.id }}" {% if operator.id == item.operator_id %}selected{% endif %}>{{ operator.code }} {{ operator.name|display_name }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label class="checkbox-line"><input type="checkbox" name="is_operator" value="1" {% if item.is_operator %}checked{% endif %}> 作業者候補</label>
+                  <label>仮パスワード<input type="password" name="temporary_password" placeholder="変更時のみ入力"></label>
+                  <button class="button">保存</button>
+                </form>
+              </details>
+              {% if current_user.id != item.id %}
+              <details class="process-edit-panel">
+                <summary class="button danger">退職処理</summary>
+                <form class="inline-form" method="post" action="/masters/users/{{ item.id }}/retire" onsubmit="return confirm('このユーザーを退職処理します。過去の実績履歴は残ります。よろしいですか？');">
+                  <label>退職理由<input name="retire_reason" required placeholder="退職、異動、重複登録整理など"></label>
+                  <button class="button danger">退職処理</button>
+                </form>
+              </details>
+              {% endif %}
+              {% else %}
+              <span class="muted-text">退職者</span>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8">表示対象のユーザーはありません。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

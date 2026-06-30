@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="section-band">
+  <div class="section-title"><h1>工程マスタ管理</h1></div>
+  {% if error == "duplicate" %}
+  <div class="notice error">工程名が重複しています。</div>
+  {% elif error == "invalid_value" %}
+  <div class="notice error">標準予定時間と表示順は0以上で入力してください。</div>
+  {% endif %}
+  <form class="inline-form" method="post" action="/masters/processes">
+    <label>工程名<input name="name" required></label>
+    <label>工程分類<input name="category"></label>
+    <label>標準予定時間（分）<input name="standard_minutes" type="number" min="0" value="0"></label>
+    <label>表示順<input name="display_order" type="number" min="0" value="0"></label>
+    <label>備考<input name="note"></label>
+    <input type="hidden" name="is_active" value="1">
+    <button class="button">新規追加</button>
+  </form>
+</section>
+
+<section class="section-band">
+  <h2 class="compact-title">工程一覧</h2>
+  <div class="table-wrap">
+    <table class="master-table">
+      <thead>
+        <tr>
+          <th>工程ID</th><th>工程名</th><th>工程分類</th><th>標準予定時間</th>
+          <th>表示順</th><th>有効</th><th>備考</th><th>使用中</th><th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for process in process_masters %}
+        <tr>
+          <form method="post" action="/masters/processes/{{ process.id }}">
+            <td>{{ process.id }}</td>
+            <td><input name="name" value="{{ process.name }}" required></td>
+            <td><input name="category" value="{{ process.category or '' }}"></td>
+            <td><input name="standard_minutes" type="number" min="0" value="{{ process.standard_minutes }}"></td>
+            <td><input name="display_order" type="number" min="0" value="{{ process.display_order }}"></td>
+            <td>
+              <select name="is_active">
+                <option value="1" {% if process.is_active %}selected{% endif %}>有効</option>
+                <option value="0" {% if not process.is_active %}selected{% endif %}>無効</option>
+              </select>
+            </td>
+            <td><input name="note" value="{{ process.note or '' }}"></td>
+            <td>{% if process.is_used %}あり{% else %}-{% endif %}</td>
+            <td class="actions-cell">
+              <button class="button" type="submit">更新</button>
+              <button class="button secondary" type="submit" formaction="/masters/processes/{{ process.id }}/delete">削除</button>
+            </td>
+          </form>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
